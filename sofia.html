@@ -1,0 +1,2182 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Taller — Órdenes de servicio</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap');
+
+  :root{
+    --bg: #10141a;
+    --panel: #1b212b;
+    --panel-alt: #232b37;
+    --line: #333e4d;
+    --text: #f5f2ea;
+    --text-muted: #939fae;
+    --orange: #ff7a1e;
+    --orange2: #ffb020;
+    --orange-dim: #7a3d13;
+    --yellow: #ffd23f;
+    --green: #35d399;
+    --red: #ff5c5c;
+    --blue: #4fa6ff;
+    --cyan: #2dd9c8;
+  }
+
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; height:100%; overflow:hidden; }
+  body{
+    background:
+      radial-gradient(circle at 8% -10%, rgba(255,122,30,.10) 0%, transparent 40%),
+      radial-gradient(circle at 95% 0%, rgba(45,217,200,.08) 0%, transparent 35%),
+      var(--bg);
+    color:var(--text);
+    font-family:'Inter', sans-serif;
+  }
+
+  /* ---------- fondo rotativo de fotos de vehículos ---------- */
+  #bg-rotator{
+    position:fixed;
+    inset:0;
+    z-index:0;
+    overflow:hidden;
+    pointer-events:none;
+  }
+  #bg-rotator .bg-foto{
+    position:absolute;
+    inset:10%;
+    background-size:contain;
+    background-repeat:no-repeat;
+    background-position:center;
+    opacity:0;
+    transition:opacity 1.8s ease;
+    filter:saturate(1.1);
+  }
+  #bg-rotator .bg-foto.activa{ opacity:.55; }
+  #bg-rotator .bg-oscuro{
+    position:absolute;
+    inset:0;
+    background:
+      radial-gradient(circle at 8% -10%, rgba(255,122,30,.16) 0%, transparent 40%),
+      radial-gradient(circle at 95% 0%, rgba(45,217,200,.14) 0%, transparent 35%),
+      linear-gradient(180deg, rgba(16,20,26,.58) 0%, rgba(16,20,26,.68) 45%, var(--bg) 100%);
+  }
+  @media (prefers-reduced-motion: reduce){
+    #bg-rotator .bg-foto{ transition:none; }
+  }
+  .app-content{
+    position:relative;
+    z-index:1;
+    height:100vh;
+    overflow-y:auto;
+    -webkit-overflow-scrolling:touch;
+    padding:28px 20px 60px;
+    box-sizing:border-box;
+  }
+
+  #btn-ir-login{
+    position:fixed;
+    top:16px;
+    left:16px;
+    z-index:150;
+  }
+
+  /* ---------- modal de mensajes propio (reemplaza prompt/alert del navegador) ---------- */
+  #modal-overlay{
+    display:none;
+    position:fixed;
+    inset:0;
+    z-index:300;
+    align-items:center;
+    justify-content:center;
+    background:rgba(8,10,13,.82);
+    padding:20px;
+  }
+  #modal-overlay.open{ display:flex; }
+  #modal-box{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:24px;
+    max-width:400px;
+    width:100%;
+    box-shadow:0 20px 50px rgba(0,0,0,.5);
+  }
+  #modal-mensaje{
+    font-family:'Inter', sans-serif;
+    font-size:14.5px;
+    color:var(--text);
+    line-height:1.55;
+    margin:0 0 18px;
+  }
+  #modal-input-wrap{ margin-bottom:6px; }
+  #modal-input{
+    width:100%;
+    background:var(--panel-alt);
+    border:1px solid var(--line);
+    color:var(--text);
+    padding:11px 12px;
+    border-radius:5px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:15px;
+    letter-spacing:.1em;
+    outline:none;
+  }
+  #modal-input:focus{ border-color:var(--orange); }
+
+  /* ---------- pantalla de bienvenida ---------- */
+  #welcome-screen{
+    position:fixed;
+    inset:0;
+    z-index:200;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:var(--bg);
+    overflow:hidden;
+    transition:opacity .6s ease, visibility .6s ease;
+  }
+  #welcome-screen.oculto{
+    opacity:0;
+    visibility:hidden;
+    pointer-events:none;
+  }
+  .welcome-grid{
+    position:absolute;
+    inset:0;
+    display:grid;
+    grid-template-columns:repeat(auto-fill, minmax(150px,1fr));
+    grid-auto-rows:1fr;
+    gap:2px;
+    background:var(--bg);
+  }
+  .welcome-tile{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:16%;
+    opacity:.9;
+    transition:opacity .45s ease;
+    background:linear-gradient(160deg, rgba(255,255,255,.035), rgba(255,255,255,0));
+  }
+  .welcome-tile svg{
+    width:100%;
+    height:100%;
+    filter:drop-shadow(0 2px 8px rgba(0,0,0,.55));
+  }
+  .welcome-overlay{
+    position:absolute;
+    inset:0;
+    background:
+      linear-gradient(180deg, rgba(16,20,26,.55) 0%, rgba(16,20,26,.7) 55%, rgba(16,20,26,.88) 100%);
+  }
+  .welcome-content{
+    position:relative;
+    z-index:2;
+    text-align:center;
+    padding:20px;
+  }
+  .welcome-eyebrow{
+    font-family:'JetBrains Mono', monospace;
+    font-size:12.5px;
+    letter-spacing:.2em;
+    text-transform:uppercase;
+    color:var(--cyan);
+    margin:0 0 20px;
+    text-shadow:0 2px 12px rgba(0,0,0,.8);
+  }
+  .welcome-title{
+    font-family:'Oswald', sans-serif;
+    font-weight:700;
+    text-transform:uppercase;
+    letter-spacing:.03em;
+    font-size:clamp(46px, 11vw, 108px);
+    line-height:1;
+    margin:0;
+    background:linear-gradient(90deg, var(--orange), var(--orange2));
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+    filter:drop-shadow(0 0 40px rgba(255,122,30,.35)) drop-shadow(0 4px 20px rgba(0,0,0,.7));
+  }
+  .welcome-sub{
+    font-family:'Inter', sans-serif;
+    font-size:14px;
+    color:var(--text-muted);
+    letter-spacing:.03em;
+    margin:14px 0 44px;
+    text-shadow:0 2px 12px rgba(0,0,0,.8);
+  }
+  .welcome-btn{
+    font-size:16px;
+    padding:16px 42px;
+  }
+
+  #error-banner{
+    display:none;
+    position:fixed;
+    top:0; left:0; right:0;
+    z-index:100;
+    align-items:center;
+    justify-content:center;
+    gap:14px;
+    background:#4a1414;
+    color:#ffc9c9;
+    border-bottom:2px solid var(--red);
+    padding:12px 20px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:12.5px;
+    text-align:center;
+    box-shadow:0 4px 14px rgba(0,0,0,.5);
+  }
+  #error-banner-cerrar{
+    background:transparent;
+    border:1px solid #ffc9c9;
+    color:#ffc9c9;
+    border-radius:4px;
+    font-size:11px;
+    padding:3px 8px;
+    cursor:pointer;
+    flex-shrink:0;
+  }
+  #error-banner-cerrar:hover{ background:#ffc9c9; color:#4a1414; }
+
+  /* ---------- header ---------- */
+  header{
+    max-width:1180px;
+    margin:0 auto 24px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    text-align:center;
+    gap:6px;
+    border-bottom:2px solid var(--line);
+    padding-bottom:18px;
+    position:relative;
+  }
+  header::after{
+    content:'';
+    position:absolute; left:0; right:0; bottom:-2px; height:2px;
+    background:linear-gradient(90deg, var(--orange), var(--yellow), var(--cyan));
+  }
+  .header-reloj{
+    position:absolute;
+    top:0;
+    right:0;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:8px 12px;
+    text-align:center;
+    line-height:1.4;
+    min-width:78px;
+  }
+  .header-reloj span{ display:block; font-family:'JetBrains Mono', monospace; }
+  #header-reloj-fecha{
+    font-size:9.5px;
+    text-transform:uppercase;
+    letter-spacing:.05em;
+    color:var(--text-muted);
+  }
+  #header-reloj-hora{
+    font-size:15px;
+    font-weight:700;
+    color:var(--cyan);
+  }
+  .brand-eyebrow{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    letter-spacing:.18em;
+    color:var(--cyan);
+    text-transform:uppercase;
+    margin:0;
+  }
+  h1{
+    font-family:'Oswald', sans-serif;
+    font-weight:700;
+    text-transform:uppercase;
+    letter-spacing:.02em;
+    font-size:clamp(24px,4.2vw,40px);
+    margin:0;
+    line-height:1.15;
+  }
+  h1 .linea2{
+    display:block;
+    background:linear-gradient(90deg, var(--orange), var(--orange2));
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+  }
+  .header-meta{
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    color:var(--text-muted);
+    margin-top:2px;
+  }
+  .hoy-badge{
+    margin-top:10px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:12.5px;
+    font-weight:700;
+    color:var(--green);
+    background:rgba(53,211,153,.1);
+    border:1px solid var(--green);
+    border-radius:20px;
+    padding:6px 16px;
+  }
+
+  /* ---------- ventas por día ---------- */
+  #ventas-panel{
+    max-width:1180px;
+    margin:0 auto 30px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:20px 22px;
+    display:none;
+  }
+  #ventas-panel.open{ display:block; }
+  .ventas-head{
+    display:flex; align-items:center; justify-content:space-between;
+    flex-wrap:wrap; gap:10px; margin-bottom:14px;
+  }
+  .ventas-head input[type="date"]{
+    background:var(--panel-alt);
+    border:1px solid var(--line);
+    color:var(--text);
+    font-family:'JetBrains Mono', monospace;
+    font-size:13px;
+    padding:9px 10px;
+    border-radius:4px;
+    outline:none;
+  }
+  .ventas-total{
+    font-family:'JetBrains Mono', monospace;
+    font-weight:700;
+    font-size:22px;
+    color:var(--orange);
+    background:rgba(255,122,30,.08);
+    border:1px solid var(--orange);
+    border-radius:6px;
+    padding:12px 16px;
+    margin-bottom:14px;
+  }
+  .ventas-lista{ list-style:none; margin:0; padding:0; }
+  .ventas-lista li{
+    display:grid;
+    grid-template-columns:90px 1fr 120px 100px;
+    gap:10px;
+    align-items:center;
+    padding:9px 4px;
+    border-bottom:1px solid var(--line);
+    font-size:13px;
+  }
+  .ventas-lista li .v-placa{ font-family:'JetBrains Mono', monospace; font-weight:700; }
+  .ventas-lista li .v-cliente{ color:var(--text-muted); }
+  .ventas-lista li .v-trabajador{ color:var(--cyan); font-size:11.5px; }
+  .ventas-lista li .v-total{ font-family:'JetBrains Mono', monospace; text-align:right; color:var(--green); font-weight:700; }
+  .ventas-vacio{ color:var(--text-muted); font-size:13px; font-style:italic; padding:10px 4px; }
+  @media (max-width:600px){
+    .ventas-lista li{ grid-template-columns:1fr 1fr; grid-auto-rows:auto; }
+  }
+
+  #cierre-panel{
+    max-width:1180px;
+    margin:0 auto 30px;
+    background:var(--panel);
+    border:1px solid var(--orange);
+    box-shadow:0 0 0 1px rgba(255,122,30,.15), 0 8px 24px rgba(0,0,0,.3);
+    border-radius:6px;
+    padding:20px 22px;
+    display:none;
+  }
+  #cierre-panel.open{ display:block; }
+  .cierre-cols{
+    display:grid; grid-template-columns:1fr 1fr; gap:24px;
+    margin-bottom:18px;
+  }
+  .cierre-subtitulo{
+    font-size:11px; text-transform:uppercase; letter-spacing:.07em;
+    color:var(--text-muted); margin:0 0 8px;
+  }
+  .cierre-lista{ list-style:none; margin:0; padding:0; }
+  .cierre-lista li{
+    display:flex; justify-content:space-between; gap:10px;
+    padding:7px 0; border-bottom:1px solid var(--line);
+    font-size:13px; font-family:'JetBrains Mono', monospace;
+  }
+  .cierre-lista li b{ color:var(--orange); }
+  @media (max-width:600px){
+    .cierre-cols{ grid-template-columns:1fr; }
+  }
+  .cierre-estado{
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    margin:-8px 0 16px;
+  }
+  .cierre-estado.cerrado{ color:var(--green); }
+  .cierre-estado.abierto{ color:var(--text-muted); }
+
+  .taller-footer{
+    max-width:1180px;
+    margin:40px auto 0;
+    padding-top:20px;
+    border-top:1px solid var(--line);
+    text-align:center;
+  }
+  .footer-nombre{
+    font-family:'Oswald', sans-serif;
+    font-size:13px;
+    letter-spacing:.08em;
+    color:var(--text-muted);
+    text-transform:uppercase;
+  }
+  .footer-datos{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11.5px;
+    color:var(--text-muted);
+    margin-top:6px;
+    line-height:1.6;
+  }
+
+  /* ---------- controls ---------- */
+  .controls{
+    max-width:1180px;
+    margin:0 auto 26px;
+    display:flex;
+    gap:10px;
+    flex-wrap:wrap;
+    align-items:center;
+  }
+  .controls input[type="text"], .controls select{
+    background:var(--panel);
+    border:1px solid var(--line);
+    color:var(--text);
+    font-family:'JetBrains Mono', monospace;
+    font-size:13px;
+    padding:10px 12px;
+    border-radius:4px;
+    outline:none;
+  }
+  .controls input[type="text"]{ min-width:200px; flex:1; }
+  .controls input[type="text"]::placeholder{ color:var(--text-muted); }
+  .controls select{ cursor:pointer; }
+  .spacer{ flex:1; }
+
+  /* ---------- sistema unificado de botones: panel de taller ---------- */
+  button, select.btn-mec{ font-family:'Inter', sans-serif; cursor:pointer; }
+  .btn-mec{
+    --acc: var(--orange);
+    position:relative;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:6px;
+    font-family:'Oswald', sans-serif;
+    font-weight:600;
+    font-size:12px;
+    letter-spacing:.05em;
+    text-transform:uppercase;
+    color:var(--text);
+    background:linear-gradient(180deg, #2c333c 0%, #1c2128 100%);
+    border:1px solid #414c59;
+    border-top-color:#4f5b69;
+    border-bottom-color:#11151a;
+    border-radius:6px;
+    padding:10px 16px;
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.06),
+      0 2px 5px rgba(0,0,0,.4);
+    transition:transform .12s ease, box-shadow .12s ease, border-color .12s ease, color .12s ease;
+    white-space:nowrap;
+  }
+  .btn-mec::before, .btn-mec::after{
+    content:'';
+    position:absolute;
+    top:4px;
+    width:3px; height:3px;
+    border-radius:50%;
+    background:rgba(255,255,255,.16);
+    box-shadow:0 1px 1px rgba(0,0,0,.7);
+  }
+  .btn-mec::before{ left:5px; }
+  .btn-mec::after{ right:5px; }
+  .btn-mec:hover{
+    transform:translateY(-1px);
+    color:var(--acc);
+    border-color:var(--acc);
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.08),
+      0 4px 12px rgba(0,0,0,.45);
+  }
+  .btn-mec:active{ transform:translateY(0); }
+  .btn-mec:disabled{ opacity:.4; cursor:not-allowed; transform:none !important; }
+  .btn-mec--on{
+    color:var(--acc);
+    border-color:var(--acc);
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.08),
+      0 0 9px var(--acc),
+      0 2px 8px rgba(0,0,0,.4);
+  }
+  .btn-mec--orange{ --acc: var(--orange); }
+  .btn-mec--cyan{ --acc: var(--cyan); }
+  .btn-mec--steel{ --acc: var(--text-muted); }
+  .btn-mec--red{ --acc: var(--red); }
+  .btn-mec--green{ --acc: var(--green); }
+  .btn-mec--yellow{ --acc: var(--yellow); }
+  .btn-mec--principal{
+    border-color:var(--orange);
+    color:var(--orange);
+    padding:12px 20px;
+    font-size:13px;
+  }
+  .btn-mec--sm{ padding:7px 11px; font-size:11px; }
+  .btn-mec--icon{ padding:6px 8px; font-size:13px; }
+  select.btn-mec{ padding-right:10px; }
+  select.btn-mec option{ background:var(--panel-alt); color:var(--text); font-family:'Inter', sans-serif; }
+
+  /* ---------- new order form ---------- */
+  #form-panel{
+    max-width:1180px;
+    margin:0 auto 30px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:22px;
+    display:none;
+  }
+  #form-panel.open{ display:block; }
+  .form-title{
+    font-family:'Oswald', sans-serif;
+    text-transform:uppercase;
+    letter-spacing:.04em;
+    font-size:18px;
+    color:var(--orange);
+    margin:0 0 16px;
+  }
+  .form-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit, minmax(160px,1fr));
+    gap:14px;
+    margin-bottom:14px;
+  }
+  .form-section{
+    margin-bottom:22px;
+    padding-bottom:18px;
+    border-bottom:1px dashed var(--line);
+  }
+  .form-section:last-of-type{ border-bottom:none; padding-bottom:0; }
+  .form-section-title{
+    font-family:'Oswald', sans-serif;
+    text-transform:uppercase;
+    letter-spacing:.08em;
+    font-size:13px;
+    font-weight:600;
+    color:var(--cyan);
+    margin:0 0 12px;
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .form-section-title::before{
+    content:'';
+    width:8px; height:8px;
+    border-radius:50%;
+    background:var(--cyan);
+    box-shadow:0 0 6px var(--cyan);
+  }
+  .form-section:nth-of-type(1) .form-section-title{ color:var(--blue); }
+  .form-section:nth-of-type(1) .form-section-title::before{ background:var(--blue); box-shadow:0 0 6px var(--blue); }
+  .form-section:nth-of-type(2) .form-section-title{ color:var(--green); }
+  .form-section:nth-of-type(2) .form-section-title::before{ background:var(--green); box-shadow:0 0 6px var(--green); }
+  .form-section:nth-of-type(3) .form-section-title{ color:var(--yellow); }
+  .form-section:nth-of-type(3) .form-section-title::before{ background:var(--yellow); box-shadow:0 0 6px var(--yellow); }
+  .field label{
+    display:block;
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:.08em;
+    color:var(--text-muted);
+    margin-bottom:6px;
+  }
+  .field input, .field select{
+    width:100%;
+    background:var(--panel-alt);
+    border:1px solid var(--line);
+    color:var(--text);
+    padding:10px 10px;
+    border-radius:4px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:14px;
+    outline:none;
+  }
+  .field textarea{
+    width:100%;
+    background:var(--panel-alt);
+    border:1px solid var(--line);
+    color:var(--text);
+    padding:10px;
+    border-radius:4px;
+    font-family:'Inter', sans-serif;
+    font-size:13.5px;
+    line-height:1.45;
+    outline:none;
+    resize:vertical;
+    min-height:70px;
+  }
+  .field input:focus, .field select:focus, .field textarea:focus{ border-color:var(--orange); }
+  .field input#f-placa{ text-transform:uppercase; letter-spacing:.08em; }
+  .campo-con-boton{ display:flex; gap:6px; }
+  .campo-con-boton select{ flex:1; }
+
+  .items-block{ margin-top:6px; }
+  .items-header{
+    display:flex; justify-content:space-between; align-items:center;
+    margin-bottom:8px;
+  }
+  .items-header span{
+    font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--text-muted);
+  }
+  .item-row{
+    display:grid;
+    grid-template-columns:1fr 130px 34px;
+    gap:8px;
+    margin-bottom:8px;
+  }
+  .item-row input{
+    background:var(--panel-alt);
+    border:1px solid var(--line);
+    color:var(--text);
+    padding:9px 10px;
+    border-radius:4px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:13px;
+    outline:none;
+  }
+  .item-row input:focus{ border-color:var(--orange); }
+
+  .form-actions{
+    display:flex; gap:10px; justify-content:flex-end; margin-top:18px;
+    border-top:1px solid var(--line); padding-top:16px;
+  }
+
+  /* ---------- ticket grid ---------- */
+  #grid{
+    max-width:1180px;
+    margin:0 auto;
+    display:grid;
+    grid-template-columns:repeat(auto-fill, minmax(300px,1fr));
+    gap:26px;
+  }
+
+  .ticket{
+    position:relative;
+    background:linear-gradient(160deg, var(--panel), var(--panel-alt));
+    border:1px solid var(--line);
+    border-left:4px solid var(--line);
+    border-radius:8px 8px 4px 4px;
+    padding:20px 18px 18px;
+    box-shadow:0 8px 20px rgba(0,0,0,.25);
+    transition:transform .15s ease, box-shadow .15s ease;
+  }
+  .ticket:nth-child(odd){ transform:rotate(-0.6deg); }
+  .ticket:nth-child(even){ transform:rotate(0.6deg); }
+  .ticket:hover{ transform:rotate(0deg) translateY(-2px); box-shadow:0 14px 28px rgba(0,0,0,.35); }
+  .ticket-diesel{ border-left-color:var(--green); }
+  .ticket-gasolina{ border-left-color:var(--red); }
+
+  .grommet{
+    position:absolute;
+    top:-11px; left:22px;
+    width:22px; height:22px;
+    border-radius:50%;
+    background:radial-gradient(circle at 35% 35%, #4a4f52, #101213 70%);
+    border:1px solid #050505;
+    box-shadow:0 2px 3px rgba(0,0,0,.5);
+  }
+  .grommet::after{
+    content:'';
+    position:absolute; inset:6px;
+    border-radius:50%;
+    background:var(--bg);
+  }
+
+  .ticket-top{
+    display:flex; justify-content:space-between; align-items:flex-start;
+    gap:10px;
+  }
+  .placa{
+    font-family:'JetBrains Mono', monospace;
+    font-weight:700;
+    font-size:24px;
+    letter-spacing:.06em;
+  }
+  .fuel-badge{
+    font-family:'JetBrains Mono', monospace;
+    font-size:10px;
+    text-transform:uppercase;
+    letter-spacing:.08em;
+    padding:4px 8px;
+    border-radius:3px;
+    white-space:nowrap;
+    border:1px solid transparent;
+  }
+  .fuel-diesel{ color:var(--green); border-color:var(--green); background:rgba(95,174,95,.1); }
+  .fuel-gasolina{ color:var(--red); border-color:var(--red); background:rgba(226,84,62,.1); }
+
+  .ticket-meta{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11.5px;
+    color:var(--text-muted);
+    margin-top:6px;
+  }
+  .ticket-meta b{ color:var(--text); font-weight:600; }
+
+  .fechas-row{
+    display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;
+  }
+  .fecha-chip{
+    flex:1; min-width:110px;
+    border-radius:6px;
+    padding:7px 10px;
+    border:1px solid;
+  }
+  .fecha-chip .fecha-label{
+    display:block;
+    font-size:9.5px;
+    text-transform:uppercase;
+    letter-spacing:.09em;
+    margin-bottom:2px;
+    opacity:.85;
+  }
+  .fecha-chip .fecha-valor{
+    font-family:'JetBrains Mono', monospace;
+    font-weight:700;
+    font-size:14px;
+  }
+  .fecha-ingreso{ background:rgba(79,166,255,.1); border-color:var(--blue); color:var(--blue); }
+  .fecha-ingreso .fecha-valor{ color:var(--text); }
+  .fecha-salida{ background:rgba(53,211,153,.1); border-color:var(--green); color:var(--green); }
+  .fecha-salida .fecha-valor{ color:var(--text); }
+  .fecha-salida.pendiente{ background:rgba(255,210,63,.08); border-color:var(--yellow); color:var(--yellow); }
+  .fecha-salida.pendiente .fecha-valor{ color:var(--text-muted); font-weight:600; }
+
+  .info-grid{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:8px 12px;
+    margin-top:12px;
+    font-size:11.5px;
+  }
+  .info-grid span{
+    display:block;
+    text-transform:uppercase;
+    letter-spacing:.07em;
+    font-size:9.5px;
+    color:var(--text-muted);
+    margin-bottom:2px;
+  }
+  .info-grid b{
+    font-family:'JetBrains Mono', monospace;
+    font-size:12.5px;
+    color:var(--text);
+    font-weight:600;
+  }
+  .inventario-box{
+    margin-top:10px;
+    background:var(--panel-alt);
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:8px 10px;
+  }
+  .inventario-box .inventario-label{
+    display:block;
+    font-size:9.5px; text-transform:uppercase; letter-spacing:.07em;
+    color:var(--text-muted); margin-bottom:4px;
+  }
+  .inventario-box p{ margin:0; font-size:12px; color:var(--text); white-space:pre-wrap; line-height:1.4; }
+
+  .fila-acciones{ display:flex; align-items:center; gap:8px; margin-top:12px; flex-wrap:wrap; }
+  .cerrada-badge{
+    font-size:10.5px; text-transform:uppercase; letter-spacing:.06em;
+    color:var(--text-muted); background:rgba(255,255,255,.05);
+    border:1px solid var(--line); border-radius:20px; padding:4px 10px;
+  }
+
+  .tear-line{
+    border-top:1px dashed var(--line);
+    margin:14px 0 12px;
+  }
+
+  .services{ list-style:none; margin:0 0 10px; padding:0; }
+  .services li{
+    display:flex; justify-content:space-between; gap:10px;
+    font-size:13.5px;
+    padding:5px 0;
+    border-bottom:1px solid rgba(255,255,255,.04);
+  }
+  .services li .desc{ color:var(--text); }
+  .services li .price{ font-family:'JetBrains Mono', monospace; color:var(--text-muted); white-space:nowrap; }
+  .no-services{ color:var(--text-muted); font-size:12.5px; font-style:italic; padding:4px 0 10px; }
+
+  .total-row{
+    display:flex; justify-content:space-between; align-items:baseline;
+    margin-top:8px; padding-top:10px; border-top:1px solid var(--line);
+  }
+  .total-row .label{ font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--text-muted); }
+  .total-row .amount{ font-family:'JetBrains Mono', monospace; font-weight:700; font-size:19px; color:var(--orange); }
+
+  .stamp{
+    position:absolute;
+    top:16px; right:16px;
+    font-family:'Oswald', sans-serif;
+    font-size:10.5px;
+    font-weight:700;
+    text-transform:uppercase;
+    letter-spacing:.1em;
+    padding:4px 9px;
+    border:2px solid currentColor;
+    border-radius:3px;
+    transform:rotate(-8deg);
+    opacity:.9;
+  }
+  .estado-proceso{ color:var(--blue); }
+  .estado-finalizado{ color:var(--green); }
+
+  .ticket-footer{
+    display:flex; justify-content:space-between; align-items:center;
+    margin-top:16px; gap:8px; flex-wrap:wrap;
+  }
+  .footer-actions{ display:flex; gap:6px; }
+
+  .empty-state{
+    max-width:1180px; margin:60px auto; text-align:center;
+    color:var(--text-muted);
+    font-family:'JetBrains Mono', monospace;
+    font-size:13px;
+  }
+  .empty-state b{ display:block; font-family:'Oswald', sans-serif; text-transform:uppercase;
+    color:var(--text); font-size:20px; margin-bottom:8px; letter-spacing:.03em; }
+
+  @media (max-width:520px){
+    .form-grid{ grid-template-columns:1fr; }
+    .item-row{ grid-template-columns:1fr 90px 34px; }
+  }
+
+  /* ---------- factura imprimible ---------- */
+  #print-invoice{ display:none; }
+
+  @media print{
+    body *{ visibility:hidden; }
+    #print-invoice, #print-invoice *{ visibility:visible; }
+    #print-invoice{
+      display:block;
+      position:absolute; top:0; left:0; width:100%;
+      background:#fff; color:#111;
+      padding:30px;
+      font-family:'Inter', sans-serif;
+    }
+    .pi-header{
+      display:flex; justify-content:space-between; align-items:flex-end;
+      border-bottom:3px solid #111; padding-bottom:14px; margin-bottom:18px;
+    }
+    .pi-taller{ font-family:'Oswald', sans-serif; font-size:22px; font-weight:700; text-transform:uppercase; }
+    .pi-sub{ font-size:12px; color:#555; margin-top:2px; }
+    .pi-contacto{ font-size:10.5px; color:#555; margin-top:6px; line-height:1.5; }
+    .pi-placa{
+      font-family:'JetBrains Mono', monospace; font-size:26px; font-weight:700;
+      border:2px solid #111; padding:6px 14px; border-radius:4px; letter-spacing:.06em;
+    }
+    .pi-estado-pago{
+      display:inline-block;
+      font-family:'Oswald', sans-serif;
+      font-weight:700;
+      font-size:13px;
+      letter-spacing:.08em;
+      padding:6px 14px;
+      border:2px solid #111;
+      border-radius:4px;
+      margin-bottom:16px;
+    }
+    .pi-estado-pago.pendiente{ border-color:#b45309; color:#b45309; }
+    .pi-estado-pago.pagado{ border-color:#15803d; color:#15803d; }
+    .pi-datos{
+      display:grid; grid-template-columns:repeat(2,1fr); gap:10px 24px;
+      margin-bottom:20px; font-size:13px;
+    }
+    .pi-datos span{ display:block; text-transform:uppercase; letter-spacing:.05em; font-size:10px; color:#666; }
+    .pi-datos b{ font-family:'JetBrains Mono', monospace; font-size:14px; }
+    .pi-inventario{
+      margin-bottom:18px; padding:10px 12px;
+      border:1px solid #ccc; border-radius:4px;
+    }
+    .pi-inventario span{ display:block; font-size:10px; text-transform:uppercase; letter-spacing:.05em; color:#666; margin-bottom:4px; }
+    .pi-inventario p{ margin:0; font-size:12.5px; white-space:pre-wrap; line-height:1.5; }
+    .pi-tabla{ width:100%; border-collapse:collapse; margin-bottom:16px; }
+    .pi-tabla th{
+      text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.05em;
+      border-bottom:2px solid #111; padding:6px 4px;
+    }
+    .pi-tabla td{ padding:8px 4px; border-bottom:1px solid #ccc; font-size:13.5px; }
+    .pi-tabla .num, .pi-tabla th.num{ text-align:right; font-family:'JetBrains Mono', monospace; }
+    .pi-tabla .vacio{ text-align:center; color:#888; font-style:italic; }
+    .pi-total{
+      display:flex; justify-content:flex-end; align-items:baseline; gap:10px;
+      border-top:2px solid #111; padding-top:10px; margin-bottom:26px;
+    }
+    .pi-total span{ text-transform:uppercase; font-size:12px; letter-spacing:.05em; }
+    .pi-total b{ font-family:'JetBrains Mono', monospace; font-size:22px; }
+    .pi-footer{ font-size:11px; color:#666; text-align:center; }
+    @page{ margin:14mm; }
+  }
+</style>
+</head>
+<body>
+
+<div id="error-banner">
+  <span id="error-banner-msg"></span>
+  <button id="error-banner-cerrar" type="button">✕</button>
+</div>
+
+<div id="bg-rotator" aria-hidden="true">
+  <div class="bg-foto" id="bg-foto-1"></div>
+  <div class="bg-foto" id="bg-foto-2"></div>
+  <div class="bg-oscuro"></div>
+</div>
+
+<div id="welcome-screen">
+  <div class="welcome-grid" id="welcome-grid" aria-hidden="true"></div>
+  <div class="welcome-overlay"></div>
+  <div class="welcome-content">
+    <p class="welcome-eyebrow">Diésel · Gasolina · Órdenes de servicio</p>
+    <h1 class="welcome-title">BIENVENIDO</h1>
+    <p class="welcome-sub">Taller Automotriz y Mecánica General</p>
+    <button class="btn-mec btn-mec--orange btn-mec--principal welcome-btn" id="btn-entrar">Entrar al sistema</button>
+  </div>
+</div>
+
+<button id="btn-ir-login" class="btn-mec btn-mec--steel btn-mec--sm" title="Volver a la pantalla de bienvenida">🔒 Volver al inicio </button>
+
+<div class="app-content">
+
+<header>
+  <div class="header-reloj" id="header-reloj">
+    <span id="header-reloj-fecha"></span>
+    <span id="header-reloj-hora"></span>
+  </div>
+  <p class="brand-eyebrow">Diésel · Gasolina · Órdenes de servicio</p>
+  <h1>TALLER AUTOMOTRIZ<span class="linea2">Y MECÁNICA GENERAL</span></h1>
+  <p class="header-meta" id="resumen">0 órdenes activas</p>
+  <div class="hoy-badge" id="hoy-badge">Hoy: 0 facturas · $0</div>
+</header>
+
+<div class="controls">
+  <input type="text" id="buscar" placeholder="Buscar por placa o cliente...">
+  <select id="filtro-estado">
+    <option value="">Todos los estados</option>
+    <option value="proceso">En proceso</option>
+    <option value="finalizado">Finalizado</option>
+  </select>
+  <div class="spacer"></div>
+  <button class="btn-mec btn-mec--cyan" id="btn-ventas">📊 Ventas por día</button>
+  <button class="btn-mec btn-mec--yellow" id="btn-cierre">🔒 Cerrar el día</button>
+  <button class="btn-mec btn-mec--orange btn-mec--principal" id="btn-nueva">+ Nueva orden</button>
+</div>
+
+<div id="ventas-panel">
+  <div class="ventas-head">
+    <p class="form-section-title" style="margin:0;">Ventas por día</p>
+    <input type="date" id="ventas-fecha">
+  </div>
+  <div id="ventas-total" class="ventas-total">$0 facturado</div>
+  <ul id="ventas-lista" class="ventas-lista"></ul>
+  <div class="form-actions">
+    <button class="btn-mec btn-mec--steel" id="btn-ventas-cerrar" type="button">Cerrar panel</button>
+  </div>
+</div>
+
+<div id="cierre-panel">
+  <p class="form-section-title" style="margin:0 0 14px;">Cierre del día — <span id="cierre-fecha-label"></span></p>
+  <div id="cierre-total" class="ventas-total">$0 · 0 facturas</div>
+  <div id="cierre-estado" class="cierre-estado"></div>
+  <div class="cierre-cols">
+    <div>
+      <p class="cierre-subtitulo">Por método de pago</p>
+      <ul id="cierre-metodos" class="cierre-lista"></ul>
+    </div>
+    <div>
+      <p class="cierre-subtitulo">Por trabajador</p>
+      <ul id="cierre-trabajadores" class="cierre-lista"></ul>
+    </div>
+  </div>
+  <div class="form-actions">
+    <button class="btn-mec btn-mec--steel" id="btn-cierre-cerrar" type="button">Cerrar panel</button>
+    <button class="btn-mec btn-mec--cyan" id="btn-cierre-imprimir" type="button">🖨 Imprimir cierre</button>
+    <button class="btn-mec btn-mec--green btn-mec--principal" id="btn-cierre-confirmar" type="button">✅ Confirmar cierre del día</button>
+  </div>
+</div>
+
+
+<div id="form-panel">
+  <p class="form-title" id="form-title">Nueva orden</p>
+  <div class="form-section">
+    <p class="form-section-title">Datos del cliente</p>
+    <div class="form-grid">
+      <div class="field">
+        <label for="f-cliente">Nombre del cliente</label>
+        <input type="text" id="f-cliente" placeholder="Nombre (opcional)">
+      </div>
+      <div class="field">
+        <label for="f-telefono">Número de contacto</label>
+        <input type="tel" id="f-telefono" placeholder="300 000 0000">
+      </div>
+    </div>
+  </div>
+
+  <div class="form-section">
+    <p class="form-section-title">Datos del vehículo</p>
+    <div class="form-grid">
+      <div class="field">
+        <label for="f-placa">Placa</label>
+        <input type="text" id="f-placa" placeholder="ABC123" maxlength="10">
+      </div>
+      <div class="field">
+        <label for="f-marca">Marca del carro</label>
+        <select id="f-marca"></select>
+      </div>
+      <div class="field" id="f-marca-otro-wrap" style="display:none;">
+        <label for="f-marca-otro">¿Cuál marca?</label>
+        <input type="text" id="f-marca-otro" placeholder="Escribí la marca">
+      </div>
+      <div class="field">
+        <label for="f-anio">Año del carro</label>
+        <input type="number" id="f-anio" placeholder="2020" min="1960" max="2030">
+      </div>
+      <div class="field">
+        <label for="f-kilometraje">Kilometraje</label>
+        <input type="number" id="f-kilometraje" placeholder="45000" min="0">
+      </div>
+      <div class="field">
+        <label for="f-combustible">Combustible</label>
+        <select id="f-combustible">
+          <option value="diesel">Diésel</option>
+          <option value="gasolina">Gasolina</option>
+        </select>
+      </div>
+      <div class="field" style="grid-column:1/-1;">
+        <label for="f-inventario">Estado de ingreso e inventario del vehículo *</label>
+        <textarea id="f-inventario" rows="3" placeholder="Cómo llega el vehículo (golpes, rayones, sucio, etc.), qué te entregan (llaves, documentos, control...) y qué tiene de inventario (herramientas, gato, llanta de repuesto, radio, objetos personales...)"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="form-section">
+    <p class="form-section-title">Datos del servicio</p>
+    <div class="form-grid">
+      <div class="field">
+        <label for="f-fecha">Fecha de ingreso</label>
+        <input type="date" id="f-fecha">
+      </div>
+      <div class="field">
+        <label for="f-fecha-salida">Fecha de salida</label>
+        <input type="date" id="f-fecha-salida">
+      </div>
+      <div class="field">
+        <label for="f-trabajador">Trabajador encargado</label>
+        <div class="campo-con-boton">
+          <select id="f-trabajador"></select>
+          <button type="button" id="btn-borrar-trabajador" class="btn-mec btn-mec--red btn-mec--icon" title="Eliminar trabajador seleccionado">🗑</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="items-block">
+    <div class="items-header">
+      <span>Servicios que se le hacen al vehículo</span>
+    </div>
+    <div id="items-container"></div>
+    <button class="btn-mec btn-mec--steel" id="btn-add-item" type="button">+ Agregar servicio</button>
+  </div>
+
+  <div class="form-actions">
+    <button class="btn-mec btn-mec--steel" id="btn-cancelar" type="button">Cancelar</button>
+    <button class="btn-mec btn-mec--orange btn-mec--principal" id="btn-guardar" type="button">Guardar orden</button>
+  </div>
+</div>
+
+<div id="grid"></div>
+<div class="empty-state" id="empty-state" style="display:none;">
+  <b>No hay órdenes todavía</b>
+  Crea la primera con "+ Nueva orden".
+</div>
+
+<div id="modal-overlay">
+  <div id="modal-box">
+    <p id="modal-mensaje"></p>
+    <div id="modal-input-wrap">
+      <input type="password" id="modal-input" placeholder="Contraseña" autocomplete="off">
+    </div>
+    <div class="form-actions">
+      <button id="modal-cancelar" class="btn-mec btn-mec--steel" type="button">Cancelar</button>
+      <button id="modal-confirmar" class="btn-mec btn-mec--orange btn-mec--principal" type="button">Confirmar</button>
+    </div>
+  </div>
+</div>
+
+<footer class="taller-footer">
+  <div class="footer-nombre">TALLER AUTOMOTRIZ Y MECÁNICA GENERAL</div>
+  <div class="footer-datos">
+    NIT 1096951022-2 &nbsp;·&nbsp; Jhonathan Stiven Roa &nbsp;·&nbsp; 320 246 6397
+    <br>
+    Cra. 11 # 14-55, Barrio Gaitán
+  </div>
+</footer>
+
+</div>
+
+<div id="print-invoice"></div>
+
+<script>
+  // --- Polyfill de almacenamiento para usar este archivo fuera de Claude (VS Code, navegador local) ---
+  // Guarda los datos en el localStorage del navegador donde abras el archivo.
+  if(!window.storage){
+    const PREFIJO = 'taller_';
+    window.storage = {
+      async get(key, shared){
+        const raw = localStorage.getItem(PREFIJO + key);
+        if(raw === null) throw new Error('Clave no encontrada: ' + key);
+        return { key, value: raw, shared: !!shared };
+      },
+      async set(key, value, shared){
+        localStorage.setItem(PREFIJO + key, value);
+        return { key, value, shared: !!shared };
+      },
+      async delete(key, shared){
+        localStorage.removeItem(PREFIJO + key);
+        return { key, deleted: true, shared: !!shared };
+      },
+      async list(prefix, shared){
+        const keys = Object.keys(localStorage)
+          .filter(k => k.startsWith(PREFIJO + (prefix || '')))
+          .map(k => k.replace(PREFIJO, ''));
+        return { keys, prefix, shared: !!shared };
+      }
+    };
+  }
+
+  const STORAGE_KEY = 'ordenes';
+  const TRABAJADORES_KEY = 'trabajadores';
+  const FACTURAS_KEY = 'facturas';
+  const CIERRES_KEY = 'cierres';
+  let ordenes = [];
+  let trabajadores = [];
+  let facturas = [];
+  let cierres = [];
+  let editandoId = null;
+
+  const $ = (sel) => document.querySelector(sel);
+  const money = (n) => '$' + Number(n || 0).toLocaleString('es-CO');
+
+  // Fecha de HOY según la hora local del computador (no UTC).
+  // new Date().toISOString() usa UTC, y eso desfasaba las ventas hechas de noche al día siguiente.
+  function fechaHoyLocal(){
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const dia = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${dia}`;
+  }
+
+  // ---------- guardado robusto: reintenta solo y avisa en pantalla si falla ----------
+  function mostrarErrorGuardado(etiqueta){
+    const banner = $('#error-banner');
+    const msg = $('#error-banner-msg');
+    if(!banner || !msg) return;
+    msg.textContent = `⚠ No se pudo guardar ${etiqueta}. Repetí la última acción — no cierres esta pestaña todavía.`;
+    banner.style.display = 'flex';
+  }
+  function ocultarErrorGuardado(){
+    const banner = $('#error-banner');
+    if(banner) banner.style.display = 'none';
+  }
+  async function intentarGuardar(fn, etiqueta, intentos = 3){
+    for(let i = 0; i < intentos; i++){
+      try{
+        await fn();
+        ocultarErrorGuardado();
+        return true;
+      }catch(e){
+        console.error(`Guardado fallido (intento ${i + 1}/${intentos}) — ${etiqueta}:`, e);
+        if(i < intentos - 1) await new Promise(r => setTimeout(r, 700 * (i + 1)));
+      }
+    }
+    mostrarErrorGuardado(etiqueta);
+    return false;
+  }
+
+  const MARCAS = [
+    'Acura','Alfa Romeo','Audi','BAIC','BMW','Buick','BYD',
+    'Cadillac','Changan','Chery','Chevrolet','Chrysler','Citroën',
+    'Daihatsu','DFSK','Dodge','Fiat','Ford','Foton','Freightliner',
+    'Geely','GMC','Great Wall (GWM)','Haval','Hino','Honda','Hyundai',
+    'Infiniti','International','Isuzu','JAC','Jaguar','Jeep','JMC',
+    'Kenworth','Kia','Land Rover','Lexus','Mazda','Mercedes-Benz','MG',
+    'Mini','Mitsubishi','Nissan','Peugeot','Porsche','RAM','Renault',
+    'SEAT','Škoda','Sinotruk','SsangYong','Subaru','Suzuki','Toyota',
+    'Volkswagen','Volvo','Otra'
+  ];
+
+  function poblarMarcas(){
+    const sel = $('#f-marca');
+    sel.innerHTML = MARCAS.map(m => `<option value="${m}">${m}</option>`).join('');
+  }
+
+  $('#f-marca').addEventListener('change', (e) => {
+    $('#f-marca-otro-wrap').style.display = e.target.value === 'Otra' ? 'block' : 'none';
+  });
+
+  async function cargarTrabajadores(){
+    try{
+      const res = await window.storage.get(TRABAJADORES_KEY, false);
+      trabajadores = res ? JSON.parse(res.value) : [];
+    }catch(e){
+      trabajadores = [];
+    }
+    if(!trabajadores.length){
+      trabajadores = ['Jhonatan Roa', 'Gerardo Montañez'];
+      await intentarGuardar(
+        () => window.storage.set(TRABAJADORES_KEY, JSON.stringify(trabajadores), false),
+        'la lista de trabajadores'
+      );
+    }
+    poblarTrabajadores();
+  }
+
+  function poblarTrabajadores(seleccionado = ''){
+    const sel = $('#f-trabajador');
+    sel.innerHTML = trabajadores.map(t => `<option value="${t}">${t}</option>`).join('')
+      + `<option value="__nuevo__">+ Agregar trabajador...</option>`;
+    if(seleccionado) sel.value = seleccionado;
+  }
+
+  $('#f-trabajador').addEventListener('change', async (e) => {
+    if(e.target.value === '__nuevo__'){
+      const nombre = prompt('Nombre del nuevo trabajador:');
+      if(nombre && nombre.trim()){
+        trabajadores.push(nombre.trim());
+        await intentarGuardar(
+          () => window.storage.set(TRABAJADORES_KEY, JSON.stringify(trabajadores), false),
+          'el nuevo trabajador'
+        );
+        poblarTrabajadores(nombre.trim());
+      } else {
+        poblarTrabajadores(trabajadores[0] || '');
+      }
+    }
+  });
+
+  $('#btn-borrar-trabajador').addEventListener('click', async () => {
+    const actual = $('#f-trabajador').value;
+    if(!actual || actual === '__nuevo__'){
+      alert('Elegí un trabajador de la lista para eliminarlo.');
+      return;
+    }
+    if(!confirm(`¿Eliminar a "${actual}" de la lista de trabajadores?`)) return;
+    trabajadores = trabajadores.filter(t => t !== actual);
+    await intentarGuardar(
+      () => window.storage.set(TRABAJADORES_KEY, JSON.stringify(trabajadores), false),
+      'la lista de trabajadores'
+    );
+    poblarTrabajadores(trabajadores[0] || '');
+  });
+
+  async function cargarOrdenes(){
+    try{
+      const res = await window.storage.get(STORAGE_KEY, false);
+      ordenes = res ? JSON.parse(res.value) : [];
+    }catch(e){
+      ordenes = [];
+    }
+    render();
+  }
+
+  async function cargarFacturas(){
+    try{
+      const res = await window.storage.get(FACTURAS_KEY, false);
+      facturas = res ? JSON.parse(res.value) : [];
+    }catch(e){
+      facturas = [];
+    }
+    actualizarBadgeHoy();
+  }
+
+  async function guardarFacturas(){
+    return intentarGuardar(
+      () => window.storage.set(FACTURAS_KEY, JSON.stringify(facturas), false),
+      'el registro de ventas del día'
+    );
+  }
+
+  async function cargarCierres(){
+    try{
+      const res = await window.storage.get(CIERRES_KEY, false);
+      cierres = res ? JSON.parse(res.value) : [];
+    }catch(e){
+      cierres = [];
+    }
+  }
+
+  async function guardarCierres(){
+    return intentarGuardar(
+      () => window.storage.set(CIERRES_KEY, JSON.stringify(cierres), false),
+      'el cierre del día'
+    );
+  }
+
+  async function registrarFactura(orden){
+    const hoy = fechaHoyLocal();
+    let registro = facturas.find(f => f.ordenId === orden.id);
+    if(!registro){
+      registro = {
+        ordenId: orden.id,
+        fecha: hoy,
+        placa: orden.placa,
+        cliente: orden.cliente,
+        trabajador: orden.trabajador,
+        metodoPago: orden.metodoPago,
+        total: totalOrden(orden)
+      };
+      facturas.push(registro);
+    } else {
+      // reimpresión: refrescamos el total por si la orden cambió
+      registro.total = totalOrden(orden);
+      registro.placa = orden.placa;
+      registro.cliente = orden.cliente;
+      registro.trabajador = orden.trabajador;
+      registro.metodoPago = orden.metodoPago;
+    }
+    await guardarFacturas();
+    actualizarBadgeHoy();
+    if($('#ventas-fecha').value === registro.fecha) renderVentasDia();
+  }
+
+  function actualizarBadgeHoy(){
+    const hoy = fechaHoyLocal();
+    const deHoy = facturas.filter(f => f.fecha === hoy);
+    const total = deHoy.reduce((s,f) => s + (Number(f.total)||0), 0);
+    $('#hoy-badge').textContent = `Hoy: ${deHoy.length} factura${deHoy.length === 1 ? '' : 's'} · ${money(total)}`;
+  }
+
+  function renderVentasDia(){
+    const fecha = $('#ventas-fecha').value;
+    const delDia = facturas.filter(f => f.fecha === fecha);
+    const total = delDia.reduce((s,f) => s + (Number(f.total)||0), 0);
+    $('#ventas-total').textContent = `${money(total)} facturado · ${delDia.length} factura${delDia.length === 1 ? '' : 's'}`;
+
+    const lista = $('#ventas-lista');
+    if(!delDia.length){
+      lista.innerHTML = '<li class="ventas-vacio">No hay ventas registradas ese día.</li>';
+      return;
+    }
+    lista.innerHTML = delDia.map(f => `
+      <li>
+        <span class="v-placa">${escapeHtml(f.placa || '—')}</span>
+        <span class="v-cliente">${f.cliente ? escapeHtml(f.cliente) : 'Sin cliente'}</span>
+        <span class="v-trabajador">${f.trabajador ? escapeHtml(f.trabajador) : '—'}</span>
+        <span class="v-total">${money(f.total)}</span>
+      </li>`).join('');
+  }
+
+  const ventasPanel = $('#ventas-panel');
+  $('#btn-ventas').addEventListener('click', () => {
+    ventasPanel.classList.toggle('open');
+    if(ventasPanel.classList.contains('open')){
+      if(!$('#ventas-fecha').value) $('#ventas-fecha').value = fechaHoyLocal();
+      renderVentasDia();
+      ventasPanel.scrollIntoView({behavior:'smooth', block:'start'});
+    }
+  });
+  $('#ventas-fecha').addEventListener('change', renderVentasDia);
+  $('#btn-ventas-cerrar').addEventListener('click', () => ventasPanel.classList.remove('open'));
+
+  function datosCierre(fecha){
+    const delDia = facturas.filter(f => f.fecha === fecha);
+    const total = delDia.reduce((s,f) => s + (Number(f.total)||0), 0);
+    const porMetodo = {};
+    delDia.forEach(f => { const k = f.metodoPago || 'Sin definir'; porMetodo[k] = (porMetodo[k]||0) + (Number(f.total)||0); });
+    const porTrabajador = {};
+    delDia.forEach(f => { const k = f.trabajador || 'Sin asignar'; porTrabajador[k] = (porTrabajador[k]||0) + (Number(f.total)||0); });
+    return { delDia, total, porMetodo, porTrabajador };
+  }
+
+  const cierrePanel = $('#cierre-panel');
+
+  function abrirCierre(){
+    const hoy = fechaHoyLocal();
+    const { delDia, total, porMetodo, porTrabajador } = datosCierre(hoy);
+    $('#cierre-fecha-label').textContent = formatFecha(hoy);
+    $('#cierre-total').textContent = `${money(total)} · ${delDia.length} factura${delDia.length === 1 ? '' : 's'}`;
+    $('#cierre-metodos').innerHTML = Object.keys(porMetodo).length
+      ? Object.entries(porMetodo).map(([k,v]) => `<li>${escapeHtml(k)} <b>${money(v)}</b></li>`).join('')
+      : '<li class="ventas-vacio">Sin ventas hoy</li>';
+    $('#cierre-trabajadores').innerHTML = Object.keys(porTrabajador).length
+      ? Object.entries(porTrabajador).map(([k,v]) => `<li>${escapeHtml(k)} <b>${money(v)}</b></li>`).join('')
+      : '<li class="ventas-vacio">Sin ventas hoy</li>';
+
+    const estadoEl = $('#cierre-estado');
+    const cierreHoy = cierres.find(c => c.fecha === hoy);
+    if(cierreHoy){
+      const hora = new Date(cierreHoy.cerradoEn).toLocaleTimeString('es-CO', {hour:'2-digit', minute:'2-digit'});
+      estadoEl.textContent = `✅ Día ya cerrado hoy a las ${hora} — total registrado: ${money(cierreHoy.total)}`;
+      estadoEl.className = 'cierre-estado cerrado';
+    } else {
+      estadoEl.textContent = 'Este día todavía no se ha confirmado como cerrado.';
+      estadoEl.className = 'cierre-estado abierto';
+    }
+
+    cierrePanel.classList.add('open');
+    cierrePanel.scrollIntoView({behavior:'smooth', block:'start'});
+  }
+
+  async function confirmarCierre(){
+    const hoy = fechaHoyLocal();
+    const { delDia, total } = datosCierre(hoy);
+    const yaCerrado = cierres.find(c => c.fecha === hoy);
+    if(yaCerrado){
+      const hora = new Date(yaCerrado.cerradoEn).toLocaleTimeString('es-CO', {hour:'2-digit', minute:'2-digit'});
+      if(!confirm(`Ya cerraste el día de hoy a las ${hora} con un total de ${money(yaCerrado.total)}.\n¿Querés reemplazar ese cierre con el total actual (${money(total)})?`)) return;
+      yaCerrado.total = total;
+      yaCerrado.cantidadFacturas = delDia.length;
+      yaCerrado.cerradoEn = new Date().toISOString();
+    } else {
+      if(!confirm(`¿Confirmar el cierre del día de hoy?\n\nTotal: ${money(total)} — ${delDia.length} factura${delDia.length === 1 ? '' : 's'}.\n\nMañana el conteo de "Hoy" arranca en $0 automáticamente.`)) return;
+      cierres.push({
+        fecha: hoy,
+        total,
+        cantidadFacturas: delDia.length,
+        cerradoEn: new Date().toISOString()
+      });
+    }
+    await guardarCierres();
+    abrirCierre();
+  }
+
+  function imprimirCierre(){
+    const hoy = fechaHoyLocal();
+    const { delDia, total, porMetodo, porTrabajador } = datosCierre(hoy);
+    const filasMetodo = Object.entries(porMetodo).map(([k,v]) => `<tr><td>${escapeHtml(k)}</td><td class="num">${money(v)}</td></tr>`).join('') || '<tr><td colspan="2" class="vacio">Sin ventas</td></tr>';
+    const filasTrabajador = Object.entries(porTrabajador).map(([k,v]) => `<tr><td>${escapeHtml(k)}</td><td class="num">${money(v)}</td></tr>`).join('') || '<tr><td colspan="2" class="vacio">Sin ventas</td></tr>';
+
+    $('#print-invoice').innerHTML = `
+      <div class="pi-header">
+        <div>
+          <div class="pi-taller">${TALLER_NOMBRE}</div>
+          <div class="pi-sub">Cierre de caja diario</div>
+          <div class="pi-contacto">NIT ${TALLER_NIT} · ${TALLER_DIR}<br>Tel. ${TALLER_TEL} · Responsable: ${TALLER_ENCARGADO}</div>
+        </div>
+        <div class="pi-placa">${formatFecha(hoy)}</div>
+      </div>
+      <div class="pi-total" style="justify-content:flex-start;">
+        <span>Total del día</span>
+        <b>${money(total)}</b>
+      </div>
+      <p style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#666;margin:18px 0 6px;">Por método de pago</p>
+      <table class="pi-tabla"><tbody>${filasMetodo}</tbody></table>
+      <p style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#666;margin:18px 0 6px;">Por trabajador</p>
+      <table class="pi-tabla"><tbody>${filasTrabajador}</tbody></table>
+      <div class="pi-footer">Cierre generado el ${new Date().toLocaleString('es-CO')} — ${delDia.length} factura${delDia.length === 1 ? '' : 's'} en total.</div>
+    `;
+    window.print();
+  }
+
+  $('#btn-cierre').addEventListener('click', abrirCierre);
+  $('#btn-cierre-cerrar').addEventListener('click', () => cierrePanel.classList.remove('open'));
+  $('#btn-cierre-imprimir').addEventListener('click', imprimirCierre);
+  $('#btn-cierre-confirmar').addEventListener('click', confirmarCierre);
+
+  async function guardarEnStorage(){
+    return intentarGuardar(
+      () => window.storage.set(STORAGE_KEY, JSON.stringify(ordenes), false),
+      'las órdenes'
+    );
+  }
+
+  // ---------- form panel ----------
+  const panel = $('#form-panel');
+  const itemsContainer = $('#items-container');
+
+  function nuevaFilaItem(desc = '', precio = ''){
+    const row = document.createElement('div');
+    row.className = 'item-row';
+    row.innerHTML = `
+      <input type="text" class="item-desc" placeholder="Descripción del servicio" value="${escapeAttr(desc)}">
+      <input type="number" class="item-precio" placeholder="Precio" min="0" value="${precio}">
+      <button type="button" class="btn-mec btn-mec--red btn-mec--icon remove-item">×</button>
+    `;
+    row.querySelector('.remove-item').addEventListener('click', () => row.remove());
+    itemsContainer.appendChild(row);
+  }
+
+  function escapeAttr(str){
+    return String(str).replace(/"/g,'&quot;');
+  }
+  function escapeHtml(str){
+    return String(str)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  $('#btn-add-item').addEventListener('click', () => nuevaFilaItem());
+
+  function abrirFormulario(orden = null){
+    editandoId = orden ? orden.id : null;
+    $('#form-title').textContent = orden ? `Editar orden — ${orden.placa}` : 'Nueva orden';
+    $('#f-placa').value = orden ? orden.placa : '';
+    $('#f-placa').style.borderColor = '';
+    $('#f-cliente').value = orden ? orden.cliente : '';
+    $('#f-fecha').value = orden ? orden.fecha : fechaHoyLocal();
+    $('#f-fecha-salida').value = orden ? (orden.fechaSalida || '') : '';
+    $('#f-telefono').value = orden ? (orden.telefono || '') : '';
+    $('#f-combustible').value = orden ? orden.combustible : 'diesel';
+    $('#f-anio').value = orden ? (orden.anio || '') : '';
+    $('#f-kilometraje').value = orden ? (orden.kilometraje || '') : '';
+    $('#f-inventario').value = orden ? (orden.inventario || '') : '';
+    $('#f-inventario').style.borderColor = '';
+
+    const marcaConocida = orden && MARCAS.includes(orden.marca);
+    if(orden && orden.marca && !marcaConocida){
+      $('#f-marca').value = 'Otra';
+      $('#f-marca-otro-wrap').style.display = 'block';
+      $('#f-marca-otro').value = orden.marca;
+    } else {
+      $('#f-marca').value = orden ? orden.marca : 'Chevrolet';
+      $('#f-marca-otro-wrap').style.display = 'none';
+      $('#f-marca-otro').value = '';
+    }
+
+    poblarTrabajadores(orden ? orden.trabajador : (trabajadores[0] || ''));
+
+    itemsContainer.innerHTML = '';
+    if(orden && orden.items.length){
+      orden.items.forEach(it => nuevaFilaItem(it.desc, it.precio));
+    } else {
+      nuevaFilaItem();
+    }
+    panel.classList.add('open');
+    panel.scrollIntoView({behavior:'smooth', block:'start'});
+    $('#f-placa').focus();
+  }
+
+  function cerrarFormulario(){
+    panel.classList.remove('open');
+    editandoId = null;
+  }
+
+  $('#btn-nueva').addEventListener('click', () => abrirFormulario());
+  $('#btn-cancelar').addEventListener('click', cerrarFormulario);
+
+  $('#btn-guardar').addEventListener('click', async () => {
+    const placa = $('#f-placa').value.trim().toUpperCase();
+    if(!placa){
+      $('#f-placa').focus();
+      $('#f-placa').style.borderColor = 'var(--red)';
+      return;
+    }
+    const inventario = $('#f-inventario').value.trim();
+    if(!inventario){
+      $('#f-inventario').focus();
+      $('#f-inventario').style.borderColor = 'var(--red)';
+      alert('El estado de ingreso e inventario del vehículo es obligatorio.');
+      return;
+    }
+    const cliente = $('#f-cliente').value.trim();
+    const fecha = $('#f-fecha').value || fechaHoyLocal();
+    const fechaSalida = $('#f-fecha-salida').value || '';
+    const telefono = $('#f-telefono').value.trim();
+    const combustible = $('#f-combustible').value;
+    const marca = $('#f-marca').value === 'Otra'
+      ? ($('#f-marca-otro').value.trim() || 'Otra')
+      : $('#f-marca').value;
+    const anio = $('#f-anio').value || '';
+    const kilometraje = $('#f-kilometraje').value || '';
+    const trabajadorSel = $('#f-trabajador').value;
+    const trabajador = trabajadorSel === '__nuevo__' ? '' : trabajadorSel;
+
+    const items = [...itemsContainer.querySelectorAll('.item-row')].map(row => ({
+      desc: row.querySelector('.item-desc').value.trim(),
+      precio: Number(row.querySelector('.item-precio').value) || 0
+    })).filter(it => it.desc || it.precio);
+
+    const datosOrden = {
+      placa, cliente, fecha, fechaSalida, telefono, combustible, inventario,
+      marca, anio, kilometraje, trabajador, items
+    };
+
+    if(editandoId){
+      const idx = ordenes.findIndex(o => o.id === editandoId);
+      if(idx > -1){
+        ordenes[idx] = { ...ordenes[idx], ...datosOrden };
+      }
+    } else {
+      ordenes.unshift({
+        id: Date.now(),
+        ...datosOrden,
+        estado: 'proceso',
+        pagado: false,
+        cerrada: false
+      });
+    }
+    await guardarEnStorage();
+    cerrarFormulario();
+    render();
+  });
+
+  // ---------- grid render ----------
+  const grid = $('#grid');
+  const emptyState = $('#empty-state');
+
+  function totalOrden(orden){
+    return orden.items.reduce((sum, it) => sum + (Number(it.precio) || 0), 0);
+  }
+
+  const ESTADOS = {
+    proceso:    { label: 'En proceso', clase: 'estado-proceso' },
+    finalizado: { label: 'Finalizado', clase: 'estado-finalizado' }
+  };
+
+  function render(){
+    const q = $('#buscar').value.trim().toLowerCase();
+    const filtroEstado = $('#filtro-estado').value;
+
+    const visibles = ordenes.filter(o => {
+      const coincideTexto = !q || o.placa.toLowerCase().includes(q) || (o.cliente||'').toLowerCase().includes(q);
+      const coincideEstado = !filtroEstado || o.estado === filtroEstado;
+      return coincideTexto && coincideEstado;
+    });
+
+    grid.innerHTML = '';
+    emptyState.style.display = ordenes.length ? 'none' : 'block';
+
+    const activas = ordenes.filter(o => o.estado !== 'finalizado').length;
+    $('#resumen').textContent = `${activas} orden${activas === 1 ? '' : 'es'} activa${activas === 1 ? '' : 's'} · ${ordenes.length} en total`;
+
+    visibles.forEach(orden => {
+      const estadoInfo = ESTADOS[orden.estado] || ESTADOS.proceso;
+      const card = document.createElement('div');
+      card.className = `ticket ticket-${orden.combustible}`;
+      card.innerHTML = `
+        <div class="grommet"></div>
+        <div class="stamp ${estadoInfo.clase}">${estadoInfo.label}</div>
+        <div class="ticket-top">
+          <div class="placa">${escapeHtml(orden.placa)}</div>
+        </div>
+        <div class="ticket-meta">
+          <b>${orden.cliente ? escapeHtml(orden.cliente) : 'Sin nombre de cliente'}</b>
+          &nbsp;·&nbsp;
+          <span class="fuel-badge fuel-${orden.combustible}">${orden.combustible === 'diesel' ? 'Diésel' : 'Gasolina'}</span>
+        </div>
+        <div class="fechas-row">
+          <div class="fecha-chip fecha-ingreso">
+            <span class="fecha-label">Ingreso</span>
+            <span class="fecha-valor">${formatFecha(orden.fecha)}</span>
+          </div>
+          <div class="fecha-chip fecha-salida ${orden.fechaSalida ? '' : 'pendiente'}">
+            <span class="fecha-label">Salida</span>
+            <span class="fecha-valor">${orden.fechaSalida ? formatFecha(orden.fechaSalida) : 'Pendiente'}</span>
+          </div>
+        </div>
+        <div class="info-grid">
+          <div><span>Marca / Año</span><b>${escapeHtml(orden.marca || '—')} ${orden.anio ? '· ' + orden.anio : ''}</b></div>
+          <div><span>Kilometraje</span><b>${orden.kilometraje ? Number(orden.kilometraje).toLocaleString('es-CO') + ' km' : '—'}</b></div>
+          <div><span>Contacto</span><b>${orden.telefono ? escapeHtml(orden.telefono) : '—'}</b></div>
+          <div><span>Trabajador</span><b>${orden.trabajador ? escapeHtml(orden.trabajador) : '—'}</b></div>
+        </div>
+        ${orden.inventario ? `
+        <div class="inventario-box">
+          <span class="inventario-label">Estado de ingreso / Inventario</span>
+          <p>${escapeHtml(orden.inventario)}</p>
+        </div>` : ''}
+        <div class="tear-line"></div>
+        <ul class="services">
+          ${
+            orden.items.length
+              ? orden.items.map(it => `
+                <li>
+                  <span class="desc">${escapeHtml(it.desc || '(sin descripción)')}</span>
+                  <span class="price">${money(it.precio)}</span>
+                </li>`).join('')
+              : '<div class="no-services">Todavía sin servicios agregados</div>'
+          }
+        </ul>
+        <div class="total-row">
+          <span class="label">Total</span>
+          <span class="amount">${money(totalOrden(orden))}</span>
+        </div>
+        <div class="fila-acciones">
+          <button class="btn-mec btn-mec--sm btn-mec--on ${orden.pagado ? 'btn-mec--green' : 'btn-mec--yellow'}" data-action="pago" data-id="${orden.id}">
+            ${orden.pagado ? '✅ Pago realizado' : '💰 Pago pendiente'}
+          </button>
+          <select class="btn-mec btn-mec--sm btn-mec--cyan ${orden.metodoPago ? 'btn-mec--on' : ''} metodo-pago-select" data-id="${orden.id}">
+            <option value="" ${!orden.metodoPago ? 'selected' : ''}>💳 Sin definir</option>
+            <option value="Nequi" ${orden.metodoPago === 'Nequi' ? 'selected' : ''}>💳 Nequi</option>
+            <option value="Bancolombia" ${orden.metodoPago === 'Bancolombia' ? 'selected' : ''}>💳 Bancolombia</option>
+            <option value="Daviplata" ${orden.metodoPago === 'Daviplata' ? 'selected' : ''}>💳 Daviplata</option>
+          </select>
+          ${orden.cerrada ? '<span class="cerrada-badge">🔒 Venta cerrada</span>' : ''}
+        </div>
+        <div class="ticket-footer">
+          <select class="btn-mec btn-mec--sm btn-mec--steel estado-select" data-id="${orden.id}">
+            ${Object.entries(ESTADOS).map(([key,val]) =>
+              `<option value="${key}" ${key===orden.estado?'selected':''}>${val.label}</option>`
+            ).join('')}
+          </select>
+          <div class="footer-actions">
+            <button class="btn-mec btn-mec--sm btn-mec--cyan" data-action="imprimir" data-id="${orden.id}">🖨 Factura</button>
+            <button class="btn-mec btn-mec--sm btn-mec--steel" data-action="editar" data-id="${orden.id}">Editar</button>
+            <button class="btn-mec btn-mec--sm btn-mec--red" data-action="borrar" data-id="${orden.id}">Eliminar</button>
+          </div>
+        </div>
+      `;
+      grid.appendChild(card);
+    });
+
+    grid.querySelectorAll('[data-action="imprimir"]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const id = Number(e.target.dataset.id);
+        const orden = ordenes.find(o => o.id === id);
+        if(orden) imprimirFactura(orden);
+      });
+    });
+
+    grid.querySelectorAll('[data-action="pago"]').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const id = Number(e.target.dataset.id);
+        const orden = ordenes.find(o => o.id === id);
+        if(!orden) return;
+        if(orden.cerrada){
+          const clave = await mostrarModal({
+            mensaje: 'Esta venta ya está cerrada. Ingresá la contraseña de administrador para cambiar el estado de pago.',
+            pedirClave: true,
+            textoConfirmar: 'Cambiar estado'
+          });
+          if(clave === null) return;
+          if(clave !== CLAVE_ADMIN){
+            await mostrarModal({ mensaje: 'Contraseña incorrecta. No se cambió el estado de pago.', textoCancelar: '' });
+            return;
+          }
+        }
+        orden.pagado = !orden.pagado;
+        await guardarEnStorage();
+        render();
+        await mostrarModal({
+          mensaje: orden.pagado ? '✅ Listo, quedó marcada como pago realizado.' : '💰 Listo, quedó marcada como pago pendiente.',
+          textoCancelar: ''
+        });
+      });
+    });
+
+    grid.querySelectorAll('.metodo-pago-select').forEach(sel => {
+      sel.addEventListener('change', async (e) => {
+        const id = Number(e.target.dataset.id);
+        const orden = ordenes.find(o => o.id === id);
+        if(!orden) return;
+        const valor = e.target.value;
+        orden.metodoPago = valor;
+        if(valor){
+          const nombre = prompt('¿A nombre de quién llega el pago?', orden.metodoPagoNombre || '');
+          orden.metodoPagoNombre = (nombre === null) ? (orden.metodoPagoNombre || '') : nombre.trim();
+        } else {
+          orden.metodoPagoNombre = '';
+        }
+        await guardarEnStorage();
+        render();
+      });
+    });
+
+    grid.querySelectorAll('.estado-select').forEach(sel => {
+      sel.addEventListener('change', async (e) => {
+        const id = Number(e.target.dataset.id);
+        const orden = ordenes.find(o => o.id === id);
+        if(orden){
+          orden.estado = e.target.value;
+          await guardarEnStorage();
+          render();
+        }
+      });
+    });
+
+    grid.querySelectorAll('[data-action="editar"]').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const id = Number(e.target.dataset.id);
+        const orden = ordenes.find(o => o.id === id);
+        if(!orden) return;
+        if(orden.cerrada){
+          const clave = await mostrarModal({
+            mensaje: 'Esta venta ya está cerrada. Ingresá la contraseña de administrador para editarla.',
+            pedirClave: true,
+            textoConfirmar: 'Editar'
+          });
+          if(clave === null) return;
+          if(clave !== CLAVE_ADMIN){
+            await mostrarModal({ mensaje: 'Contraseña incorrecta. No se puede editar esta venta.', textoCancelar: '' });
+            return;
+          }
+        }
+        abrirFormulario(orden);
+      });
+    });
+
+    grid.querySelectorAll('[data-action="borrar"]').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const id = Number(e.target.dataset.id);
+        const clave = await mostrarModal({
+          mensaje: 'Para eliminar esta venta, ingresá la contraseña de administrador.',
+          pedirClave: true,
+          textoConfirmar: 'Eliminar'
+        });
+        if(clave === null) return;
+        if(clave !== CLAVE_ADMIN){
+          await mostrarModal({ mensaje: 'Contraseña incorrecta. La venta no fue eliminada.', textoCancelar: '' });
+          return;
+        }
+        ordenes = ordenes.filter(o => o.id !== id);
+        await guardarEnStorage();
+        render();
+        await mostrarModal({ mensaje: '🗑 La venta se eliminó correctamente.', textoCancelar: '' });
+      });
+    });
+  }
+
+  function formatFecha(fechaStr){
+    if(!fechaStr) return '—';
+    const [y,m,d] = fechaStr.split('-');
+    return `${d}/${m}/${y}`;
+  }
+
+  // ---------- impresión de factura ----------
+  const TALLER_NOMBRE = 'Taller Automotriz y Mecánica General';
+  const TALLER_NIT = '1096951022-2';
+  const TALLER_ENCARGADO = 'Jhonathan Stiven Roa';
+  const TALLER_TEL = '3202466397';
+  const TALLER_DIR = 'Carrera 11 # 14-55, Barrio Gaitán';
+
+  // Contraseña para eliminar órdenes o editar ventas ya cerradas. Cambiala por la que quieras usar.
+  const CLAVE_ADMIN = '1234';
+
+  // ---------- modal propio: reemplaza prompt()/alert() del navegador por mensajes claros de la app ----------
+  function mostrarModal({ mensaje, pedirClave = false, textoConfirmar = 'Confirmar', textoCancelar = 'Cancelar' }){
+    return new Promise((resolve) => {
+      const overlay = $('#modal-overlay');
+      const inputWrap = $('#modal-input-wrap');
+      const input = $('#modal-input');
+      const btnConfirmar = $('#modal-confirmar');
+      const btnCancelar = $('#modal-cancelar');
+
+      $('#modal-mensaje').textContent = mensaje;
+      inputWrap.style.display = pedirClave ? 'block' : 'none';
+      input.value = '';
+      btnConfirmar.textContent = textoConfirmar;
+      btnCancelar.style.display = textoCancelar ? 'inline-flex' : 'none';
+      btnCancelar.textContent = textoCancelar;
+      overlay.classList.add('open');
+      if(pedirClave) setTimeout(() => input.focus(), 50);
+
+      function limpiar(){
+        overlay.classList.remove('open');
+        btnConfirmar.removeEventListener('click', onConfirmar);
+        btnCancelar.removeEventListener('click', onCancelar);
+        input.removeEventListener('keydown', onKeydown);
+      }
+      function onConfirmar(){
+        const valor = pedirClave ? input.value : true;
+        limpiar();
+        resolve(valor);
+      }
+      function onCancelar(){
+        limpiar();
+        resolve(null);
+      }
+      function onKeydown(e){
+        if(e.key === 'Enter'){ e.preventDefault(); onConfirmar(); }
+        if(e.key === 'Escape') onCancelar();
+      }
+      btnConfirmar.addEventListener('click', onConfirmar);
+      btnCancelar.addEventListener('click', onCancelar);
+      if(pedirClave) input.addEventListener('keydown', onKeydown);
+    });
+  }
+
+  function imprimirFactura(orden){
+    const filas = orden.items.length
+      ? orden.items.map(it => `
+          <tr>
+            <td>${escapeHtml(it.desc || '(sin descripción)')}</td>
+            <td class="num">${money(it.precio)}</td>
+          </tr>`).join('')
+      : `<tr><td colspan="2" class="vacio">Sin servicios registrados</td></tr>`;
+
+    $('#print-invoice').innerHTML = `
+      <div class="pi-header">
+        <div>
+          <div class="pi-taller">${TALLER_NOMBRE}</div>
+          <div class="pi-sub">Orden de servicio / Factura</div>
+          <div class="pi-contacto">
+            NIT ${TALLER_NIT} · ${TALLER_DIR}<br>
+            Tel. ${TALLER_TEL} · Responsable: ${TALLER_ENCARGADO}
+          </div>
+        </div>
+        <div class="pi-placa">${escapeHtml(orden.placa)}</div>
+      </div>
+
+      <div class="pi-estado-pago ${orden.pagado ? 'pagado' : 'pendiente'}">
+        ${orden.pagado ? '✔ PAGO REALIZADO' : '⏳ PAGO PENDIENTE'}
+      </div>
+
+      <div class="pi-datos">
+        <div><span>Cliente</span><b>${orden.cliente ? escapeHtml(orden.cliente) : '—'}</b></div>
+        <div><span>Contacto</span><b>${orden.telefono ? escapeHtml(orden.telefono) : '—'}</b></div>
+        <div><span>Combustible</span><b>${orden.combustible === 'diesel' ? 'Diésel' : 'Gasolina'}</b></div>
+        <div><span>Marca / Año</span><b>${escapeHtml(orden.marca || '—')} ${orden.anio || ''}</b></div>
+        <div><span>Kilometraje</span><b>${orden.kilometraje ? Number(orden.kilometraje).toLocaleString('es-CO') + ' km' : '—'}</b></div>
+        <div><span>Trabajador</span><b>${orden.trabajador ? escapeHtml(orden.trabajador) : '—'}</b></div>
+        <div><span>Fecha de ingreso</span><b>${formatFecha(orden.fecha)}</b></div>
+        <div><span>Fecha de salida</span><b>${orden.fechaSalida ? formatFecha(orden.fechaSalida) : '—'}</b></div>
+        ${orden.metodoPago ? `<div><span>Método de pago</span><b>${escapeHtml(orden.metodoPago)}${orden.metodoPagoNombre ? ' — ********' : ''}</b></div>` : ''}
+      </div>
+
+      ${orden.inventario ? `
+      <div class="pi-inventario">
+        <span>Estado de ingreso e inventario del vehículo</span>
+        <p>${escapeHtml(orden.inventario)}</p>
+      </div>` : ''}
+
+      <table class="pi-tabla">
+        <thead><tr><th>Servicio / repuesto</th><th class="num">Precio</th></tr></thead>
+        <tbody>${filas}</tbody>
+      </table>
+
+      <div class="pi-total">
+        <span>Total</span>
+        <b>${money(totalOrden(orden))}</b>
+      </div>
+
+      <div class="pi-footer">
+        Impreso el ${new Date().toLocaleDateString('es-CO')} a las ${new Date().toLocaleTimeString('es-CO', {hour:'2-digit', minute:'2-digit'})} — Gracias por confiar en ${TALLER_NOMBRE}.
+      </div>
+    `;
+
+    window.print();
+    orden.cerrada = true;
+    guardarEnStorage().then(render);
+    registrarFactura(orden);
+  }
+
+  $('#buscar').addEventListener('input', render);
+  $('#filtro-estado').addEventListener('change', render);
+  $('#error-banner-cerrar').addEventListener('click', ocultarErrorGuardado);
+  $('#btn-entrar').addEventListener('click', () => {
+    $('#welcome-screen').classList.add('oculto');
+  });
+  $('#btn-ir-login').addEventListener('click', () => {
+    $('#welcome-screen').classList.remove('oculto');
+  });
+
+  // ---------- reloj del encabezado: fecha y hora exacta, siempre visible ----------
+  function actualizarReloj(){
+    const ahora = new Date();
+    const fecha = ahora.toLocaleDateString('es-CO', { weekday:'short', day:'2-digit', month:'short' });
+    const hora = ahora.toLocaleTimeString('es-CO', { hour:'2-digit', minute:'2-digit' });
+    $('#header-reloj-fecha').textContent = fecha;
+    $('#header-reloj-hora').textContent = hora;
+  }
+  actualizarReloj();
+  setInterval(actualizarReloj, 15000);
+
+  // ---------- fondo rotativo de fotos de vehículos ----------
+  const FOTOS_FONDO = [
+    'https://www.carlogos.org/car-logos/acura-logo.png',
+    'https://www.carlogos.org/car-logos/alfa-romeo-logo.png',
+    'https://www.carlogos.org/car-logos/audi-logo.png',
+    'https://www.carlogos.org/car-logos/baic-logo.png',
+    'https://www.carlogos.org/car-logos/bmw-logo.png',
+    'https://www.carlogos.org/car-logos/buick-logo.png',
+    'https://www.carlogos.org/car-logos/byd-logo.png',
+    'https://www.carlogos.org/car-logos/cadillac-logo.png',
+    'https://www.carlogos.org/car-logos/changan-logo.png',
+    'https://www.carlogos.org/car-logos/chery-logo.png',
+    'https://www.carlogos.org/car-logos/chevrolet-logo.png',
+    'https://www.carlogos.org/car-logos/chrysler-logo.png',
+    'https://www.carlogos.org/car-logos/citroen-logo.png',
+    'https://www.carlogos.org/car-logos/daihatsu-logo.png',
+    'https://www.carlogos.org/car-logos/dfsk-logo.png',
+    'https://www.carlogos.org/car-logos/dodge-logo.png',
+    'https://www.carlogos.org/car-logos/fiat-logo.png',
+    'https://www.carlogos.org/car-logos/ford-logo.png',
+    'https://www.carlogos.org/car-logos/foton-logo.png',
+    'https://www.carlogos.org/car-logos/freightliner-logo.png',
+    'https://www.carlogos.org/car-logos/geely-logo.png',
+    'https://www.carlogos.org/car-logos/gmc-logo.png',
+    'https://www.carlogos.org/car-logos/great-wall-logo.png',
+    'https://www.carlogos.org/car-logos/haval-logo.png',
+    'https://www.carlogos.org/car-logos/hino-logo.png',
+    'https://www.carlogos.org/car-logos/honda-logo.png',
+    'https://www.carlogos.org/car-logos/hyundai-logo.png',
+    'https://www.carlogos.org/car-logos/infiniti-logo.png',
+    'https://www.carlogos.org/car-logos/international-logo.png',
+    'https://www.carlogos.org/car-logos/isuzu-logo.png',
+    'https://www.carlogos.org/car-logos/jac-logo.png',
+    'https://www.carlogos.org/car-logos/jaguar-logo.png',
+    'https://www.carlogos.org/car-logos/jeep-logo.png',
+    'https://www.carlogos.org/car-logos/jmc-logo.png',
+    'https://www.carlogos.org/car-logos/kenworth-logo.png',
+    'https://www.carlogos.org/car-logos/kia-logo.png',
+    'https://www.carlogos.org/car-logos/land-rover-logo.png',
+    'https://www.carlogos.org/car-logos/lexus-logo.png',
+    'https://www.carlogos.org/car-logos/mazda-logo.png',
+    'https://www.carlogos.org/car-logos/mercedes-benz-logo.png',
+    'https://www.carlogos.org/car-logos/mg-logo.png',
+    'https://www.carlogos.org/car-logos/mini-logo.png',
+    'https://www.carlogos.org/car-logos/mitsubishi-logo.png',
+    'https://www.carlogos.org/car-logos/nissan-logo.png',
+    'https://www.carlogos.org/car-logos/peugeot-logo.png',
+    'https://www.carlogos.org/car-logos/porsche-logo.png',
+    'https://www.carlogos.org/car-logos/ram-logo.png',
+    'https://www.carlogos.org/car-logos/renault-logo.png',
+    'https://www.carlogos.org/car-logos/seat-logo.png',
+    'https://www.carlogos.org/car-logos/skoda-logo.png',
+    'https://www.carlogos.org/car-logos/sinotruk-logo.png',
+    'https://www.carlogos.org/car-logos/ssangyong-logo.png',
+    'https://www.carlogos.org/car-logos/subaru-logo.png',
+    'https://www.carlogos.org/car-logos/suzuki-logo.png',
+    'https://www.carlogos.org/car-logos/toyota-logo.png',
+    'https://www.carlogos.org/car-logos/volkswagen-logo.png',
+    'https://www.carlogos.org/car-logos/volvo-logo.png'
+  ];
+
+  // ---------- siluetas de vehículos dibujadas para el mosaico de bienvenida ----------
+  // Se dibujan con SVG (no son fotos de internet) para que se vean siempre, sin depender de conexión.
+  const TIPOS_VEHICULO_SVG = {
+    carro: (c) => `<svg viewBox="0 0 200 110" xmlns="http://www.w3.org/2000/svg">
+      <rect x="18" y="50" width="164" height="32" rx="12" fill="${c}"/>
+      <path d="M48 50 L68 24 L132 24 L152 50 Z" fill="${c}"/>
+      <rect x="76" y="30" width="20" height="16" rx="2" fill="#10141a" opacity=".55"/>
+      <rect x="104" y="30" width="20" height="16" rx="2" fill="#10141a" opacity=".55"/>
+      <circle cx="55" cy="86" r="16" fill="#10141a" stroke="${c}" stroke-width="5"/>
+      <circle cx="145" cy="86" r="16" fill="#10141a" stroke="${c}" stroke-width="5"/>
+    </svg>`,
+    buseta: (c) => `<svg viewBox="0 0 200 110" xmlns="http://www.w3.org/2000/svg">
+      <rect x="14" y="22" width="172" height="60" rx="10" fill="${c}"/>
+      <rect x="26" y="32" width="26" height="22" rx="3" fill="#10141a" opacity=".5"/>
+      <rect x="58" y="32" width="26" height="22" rx="3" fill="#10141a" opacity=".5"/>
+      <rect x="90" y="32" width="26" height="22" rx="3" fill="#10141a" opacity=".5"/>
+      <circle cx="52" cy="88" r="17" fill="#10141a" stroke="${c}" stroke-width="5"/>
+      <circle cx="152" cy="88" r="17" fill="#10141a" stroke="${c}" stroke-width="5"/>
+    </svg>`,
+    moto: (c) => `<svg viewBox="0 0 200 110" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="42" cy="80" r="20" fill="none" stroke="${c}" stroke-width="7"/>
+      <circle cx="158" cy="80" r="20" fill="none" stroke="${c}" stroke-width="7"/>
+      <path d="M42 80 L95 48 L128 48 L158 80" stroke="${c}" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M95 48 L105 22 L138 22" stroke="${c}" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="60" y="65" width="26" height="10" rx="4" fill="${c}"/>
+    </svg>`,
+    camioneta: (c) => `<svg viewBox="0 0 200 110" xmlns="http://www.w3.org/2000/svg">
+      <rect x="16" y="48" width="100" height="34" rx="10" fill="${c}"/>
+      <rect x="116" y="58" width="68" height="24" rx="4" fill="${c}" opacity=".85"/>
+      <path d="M40 48 L58 24 L100 24 L116 48 Z" fill="${c}"/>
+      <circle cx="52" cy="86" r="16" fill="#10141a" stroke="${c}" stroke-width="5"/>
+      <circle cx="150" cy="86" r="16" fill="#10141a" stroke="${c}" stroke-width="5"/>
+    </svg>`
+  };
+  const COLORES_MOSAICO = ['var(--orange)','var(--cyan)','var(--green)','var(--yellow)','var(--blue)','var(--red)','var(--orange2)'];
+
+  function svgVehiculoAleatorio(){
+    const tipos = Object.keys(TIPOS_VEHICULO_SVG);
+    const tipo = tipos[Math.floor(Math.random() * tipos.length)];
+    const color = COLORES_MOSAICO[Math.floor(Math.random() * COLORES_MOSAICO.length)];
+    return TIPOS_VEHICULO_SVG[tipo](color);
+  }
+
+  function iniciarMosaicoBienvenida(){
+    const grid = $('#welcome-grid');
+    if(!grid) return;
+    const CANTIDAD_TILES = 20;
+    const tiles = [];
+
+    for(let i = 0; i < CANTIDAD_TILES; i++){
+      const tile = document.createElement('div');
+      tile.className = 'welcome-tile';
+      tile.innerHTML = svgVehiculoAleatorio();
+      grid.appendChild(tile);
+      tiles.push(tile);
+    }
+
+    tiles.forEach((tile) => {
+      const cambiar = () => {
+        tile.style.opacity = '0';
+        setTimeout(() => {
+          tile.innerHTML = svgVehiculoAleatorio();
+          tile.style.opacity = '.9';
+        }, 450);
+        setTimeout(cambiar, 5000 + Math.random() * 5000);
+      };
+      setTimeout(cambiar, Math.random() * 5000);
+    });
+  }
+
+  function mezclarFotos(arr){
+    const copia = [...arr];
+    for(let i = copia.length - 1; i > 0; i--){
+      const j = Math.floor(Math.random() * (i + 1));
+      [copia[i], copia[j]] = [copia[j], copia[i]];
+    }
+    return copia;
+  }
+
+  let ordenFotos = mezclarFotos(FOTOS_FONDO);
+  let idxFoto = 0;
+  let capaActiva = 1;
+
+  function mostrarSiguienteFoto(){
+    if(!ordenFotos.length) return;
+    if(idxFoto >= ordenFotos.length){
+      ordenFotos = mezclarFotos(FOTOS_FONDO);
+      idxFoto = 0;
+    }
+    const url = ordenFotos[idxFoto++];
+    const entrante = document.getElementById('bg-foto-' + capaActiva);
+    const saliente = document.getElementById('bg-foto-' + (capaActiva === 1 ? 2 : 1));
+    const img = new Image();
+    img.onload = () => {
+      entrante.style.backgroundImage = `url('${url}')`;
+      entrante.classList.add('activa');
+      if(saliente) saliente.classList.remove('activa');
+      capaActiva = capaActiva === 1 ? 2 : 1;
+    };
+    img.onerror = () => { mostrarSiguienteFoto(); };
+    img.src = url;
+  }
+
+  mostrarSiguienteFoto();
+  setInterval(mostrarSiguienteFoto, 8000);
+
+  // ---------- detectar el cambio de día aunque la pestaña quede abierta toda la noche ----------
+  let fechaVigente = fechaHoyLocal();
+  setInterval(() => {
+    const fechaAhora = fechaHoyLocal();
+    if(fechaAhora !== fechaVigente){
+      fechaVigente = fechaAhora;
+      actualizarBadgeHoy();
+      if(cierrePanel.classList.contains('open')) abrirCierre();
+    }
+  }, 60000);
+
+  poblarMarcas();
+  cargarTrabajadores();
+  cargarFacturas();
+  cargarCierres();
+  cargarOrdenes();
+  iniciarMosaicoBienvenida();
+</script>
+</body>
+</html>
