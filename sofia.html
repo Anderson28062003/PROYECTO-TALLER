@@ -211,6 +211,26 @@
     font-size:16px;
     padding:16px 42px;
   }
+  #login-form{
+    display:none;
+    width:min(360px, 100%);
+    margin:0 auto;
+    text-align:left;
+    padding:18px;
+    border:1px solid var(--line);
+    border-radius:8px;
+    background:rgba(27,33,43,.94);
+    box-shadow:0 18px 42px rgba(0,0,0,.4);
+  }
+  #login-form.visible{ display:block; }
+  #login-form label{ display:block; font-size:12px; color:var(--text-muted); margin:0 0 6px; }
+  #login-form input{
+    width:100%; margin:0 0 13px; padding:11px 12px; border-radius:5px;
+    border:1px solid var(--line); background:var(--panel-alt); color:var(--text);
+    font:14px 'Inter', sans-serif; outline:none;
+  }
+  #login-form input:focus{ border-color:var(--orange); }
+  #login-error{ min-height:18px; margin:10px 0 0; color:var(--red); font-size:12px; text-align:center; }
 
   #error-banner{
     display:none;
@@ -953,10 +973,18 @@
     <h1 class="welcome-title">BIENVENIDO</h1>
     <p class="welcome-sub">Taller Automotriz y Mecánica General</p>
     <button class="btn-mec btn-mec--orange btn-mec--principal welcome-btn" id="btn-entrar">Entrar al sistema</button>
+    <form id="login-form">
+      <label for="login-email">Correo electrónico</label>
+      <input id="login-email" type="email" autocomplete="email" required>
+      <label for="login-password">Contraseña</label>
+      <input id="login-password" type="password" autocomplete="current-password" required>
+      <button class="btn-mec btn-mec--orange btn-mec--principal welcome-btn" type="submit">Iniciar sesión</button>
+      <p id="login-error" role="alert"></p>
+    </form>
   </div>
 </div>
 
-<button id="btn-ir-login" class="btn-mec btn-mec--steel btn-mec--sm" title="Volver a la pantalla de bienvenida">🔒 Volver al inicio </button>
+<button id="btn-ir-login" class="btn-mec btn-mec--steel btn-mec--sm" title="Cerrar la sesión actual">🔒 Cerrar sesión</button>
 
 <div class="app-content">
 
@@ -1138,33 +1166,96 @@
 
 <div id="print-invoice"></div>
 
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script>
-  // --- Polyfill de almacenamiento para usar este archivo fuera de Claude (VS Code, navegador local) ---
-  // Guarda los datos en el localStorage del navegador donde abras el archivo.
-  if(!window.storage){
-    const PREFIJO = 'taller_';
-    window.storage = {
-      async get(key, shared){
-        const raw = localStorage.getItem(PREFIJO + key);
-        if(raw === null) throw new Error('Clave no encontrada: ' + key);
-        return { key, value: raw, shared: !!shared };
-      },
-      async set(key, value, shared){
-        localStorage.setItem(PREFIJO + key, value);
-        return { key, value, shared: !!shared };
-      },
-      async delete(key, shared){
-        localStorage.removeItem(PREFIJO + key);
-        return { key, deleted: true, shared: !!shared };
-      },
-      async list(prefix, shared){
-        const keys = Object.keys(localStorage)
-          .filter(k => k.startsWith(PREFIJO + (prefix || '')))
-          .map(k => k.replace(PREFIJO, ''));
-        return { keys, prefix, shared: !!shared };
-      }
-    };
+  // --- Firebase: la configuración web es pública; las reglas de Firestore protegen los datos. ---
+  const firebaseConfig = {
+    apiKey: "AIzaSyCBD4MlDlnI9B6jKZskRFXVNLxWtXC_x4U",
+    authDomain: "taller-ordenes-40ce7.firebaseapp.com",
+    projectId: "taller-ordenes-40ce7",
+    storageBucket: "taller-ordenes-40ce7.firebasestorage.app",
+    messagingSenderId: "543775587131",
+    appId: "1:543775587131:web:43b45733a98bdb0619551e"
+  };
+  firebase.initializeApp(firebaseConfig);
+  const auth = firebase.auth();
+  const db = firebase.firestore();
+
+  // Esta capa conserva el resto de la interfaz actual, pero guarda cada entidad en Firestore.
+  const PREFIJO_LOCAL = 'taller_';
+  const idTrabajador = (nombre) => btoa(unescape(encodeURIComponent(nombre))).replace(/=+$/,'').replace(/\+/g,'-').replace(/\//g,'_');
+  const quitarItems = ({ items, ...orden }) => orden;
+
+  async function leerOrdenesFirestore(){
+    const snapshot = await db.collection('ordenes').get();
+    const ordenesRemotas = await Promise.all(snapshot.docs.map(async doc => {
+      const itemsSnap = await doc.ref.collection('items').orderBy('posicion').get();
+      return { ...doc.data(), id: Number(doc.id), items: itemsSnap.docs.map(i => i.data()) };
+    }));
+    return ordenesRemotas.sort((a,b) => b.id - a.id);
   }
+
+  async function guardarOrdenesFirestore(lista){
+    const existentes = await db.collection('ordenes').get();
+    const idsNuevos = new Set(lista.map(o => String(o.id)));
+    await Promise.all(existentes.docs.filter(doc => !idsNuevos.has(doc.id)).map(async doc => {
+      const items = await doc.ref.collection('items').get();
+      await Promise.all(items.docs.map(i => i.ref.delete()));
+      await doc.ref.delete();
+    }));
+    await Promise.all(lista.map(async orden => {
+      const ref = db.collection('ordenes').doc(String(orden.id));
+      await ref.set(quitarItems(orden));
+      const itemsExistentes = await ref.collection('items').get();
+      await Promise.all(itemsExistentes.docs.map(i => i.ref.delete()));
+      await Promise.all((orden.items || []).map((item, posicion) =>
+        ref.collection('items').doc(String(posicion)).set({ ...item, posicion })
+      ));
+    }));
+  }
+
+  async function leerColeccion(nombre, transformacion = d => d.data()){
+    const snapshot = await db.collection(nombre).get();
+    return snapshot.docs.map(transformacion);
+  }
+
+  async function sincronizarColeccion(nombre, lista, obtenerId, datos){
+    const existentes = await db.collection(nombre).get();
+    const ids = new Set(lista.map(x => String(obtenerId(x))));
+    await Promise.all(existentes.docs.filter(doc => !ids.has(doc.id)).map(doc => doc.ref.delete()));
+    await Promise.all(lista.map(item => db.collection(nombre).doc(String(obtenerId(item))).set(datos(item))));
+  }
+
+  window.storage = {
+    async get(key, shared){
+      let datos;
+      if(key === 'ordenes') datos = await leerOrdenesFirestore();
+      if(key === 'trabajadores') datos = await leerColeccion('trabajadores', d => d.data().nombre).then(a => a.sort((a,b) => a.localeCompare(b)));
+      if(key === 'facturas') datos = await leerColeccion('facturas');
+      if(key === 'cierres') datos = await leerColeccion('cierres_diarios');
+      if(datos === undefined) throw new Error('Clave no soportada: ' + key);
+      return { key, value: JSON.stringify(datos), shared: !!shared };
+    },
+    async set(key, value, shared){
+      const datos = JSON.parse(value);
+      if(key === 'ordenes') await guardarOrdenesFirestore(datos);
+      else if(key === 'trabajadores') await sincronizarColeccion('trabajadores', datos, idTrabajador, nombre => ({ nombre }));
+      else if(key === 'facturas') await sincronizarColeccion('facturas', datos, f => f.ordenId, f => f);
+      else if(key === 'cierres') await sincronizarColeccion('cierres_diarios', datos, c => c.fecha, c => c);
+      else throw new Error('Clave no soportada: ' + key);
+      return { key, value, shared: !!shared };
+    },
+    async delete(key, shared){
+      await this.set(key, '[]', shared);
+      return { key, deleted: true, shared: !!shared };
+    },
+    async list(prefix, shared){
+      const claves = ['ordenes','trabajadores','facturas','cierres'].filter(k => k.startsWith(prefix || ''));
+      return { keys: claves, prefix, shared: !!shared };
+    }
+  };
 
   const STORAGE_KEY = 'ordenes';
   const TRABAJADORES_KEY = 'trabajadores';
@@ -1755,16 +1846,11 @@
         const orden = ordenes.find(o => o.id === id);
         if(!orden) return;
         if(orden.cerrada){
-          const clave = await mostrarModal({
-            mensaje: 'Esta venta ya está cerrada. Ingresá la contraseña de administrador para cambiar el estado de pago.',
-            pedirClave: true,
+          const confirmar = await mostrarModal({
+            mensaje: 'Esta venta ya está cerrada. ¿Confirmás que querés cambiar el estado de pago?',
             textoConfirmar: 'Cambiar estado'
           });
-          if(clave === null) return;
-          if(clave !== CLAVE_ADMIN){
-            await mostrarModal({ mensaje: 'Contraseña incorrecta. No se cambió el estado de pago.', textoCancelar: '' });
-            return;
-          }
+          if(confirmar === null) return;
         }
         orden.pagado = !orden.pagado;
         await guardarEnStorage();
@@ -1812,16 +1898,11 @@
         const orden = ordenes.find(o => o.id === id);
         if(!orden) return;
         if(orden.cerrada){
-          const clave = await mostrarModal({
-            mensaje: 'Esta venta ya está cerrada. Ingresá la contraseña de administrador para editarla.',
-            pedirClave: true,
+          const confirmar = await mostrarModal({
+            mensaje: 'Esta venta ya está cerrada. ¿Confirmás que querés editarla?',
             textoConfirmar: 'Editar'
           });
-          if(clave === null) return;
-          if(clave !== CLAVE_ADMIN){
-            await mostrarModal({ mensaje: 'Contraseña incorrecta. No se puede editar esta venta.', textoCancelar: '' });
-            return;
-          }
+          if(confirmar === null) return;
         }
         abrirFormulario(orden);
       });
@@ -1830,16 +1911,11 @@
     grid.querySelectorAll('[data-action="borrar"]').forEach(btn => {
       btn.addEventListener('click', async (e) => {
         const id = Number(e.target.dataset.id);
-        const clave = await mostrarModal({
-          mensaje: 'Para eliminar esta venta, ingresá la contraseña de administrador.',
-          pedirClave: true,
+        const confirmar = await mostrarModal({
+          mensaje: '¿Confirmás que querés eliminar esta venta? Esta acción no se puede deshacer.',
           textoConfirmar: 'Eliminar'
         });
-        if(clave === null) return;
-        if(clave !== CLAVE_ADMIN){
-          await mostrarModal({ mensaje: 'Contraseña incorrecta. La venta no fue eliminada.', textoCancelar: '' });
-          return;
-        }
+        if(confirmar === null) return;
         ordenes = ordenes.filter(o => o.id !== id);
         await guardarEnStorage();
         render();
@@ -1860,9 +1936,6 @@
   const TALLER_ENCARGADO = 'Jhonathan Stiven Roa';
   const TALLER_TEL = '3202466397';
   const TALLER_DIR = 'Carrera 11 # 14-55, Barrio Gaitán';
-
-  // Contraseña para eliminar órdenes o editar ventas ya cerradas. Cambiala por la que quieras usar.
-  const CLAVE_ADMIN = '1234';
 
   // ---------- modal propio: reemplaza prompt()/alert() del navegador por mensajes claros de la app ----------
   function mostrarModal({ mensaje, pedirClave = false, textoConfirmar = 'Confirmar', textoCancelar = 'Cancelar' }){
@@ -1975,11 +2048,79 @@
   $('#buscar').addEventListener('input', render);
   $('#filtro-estado').addEventListener('change', render);
   $('#error-banner-cerrar').addEventListener('click', ocultarErrorGuardado);
+  let datosIniciados = false;
+
+  // Copia única de seguridad: solo se ejecuta si Firestore aún no tiene datos
+  // y este navegador conserva información de la versión anterior con localStorage.
+  async function migrarDatosLocales(){
+    if(localStorage.getItem('taller_migrado_a_firestore')) return;
+    const [ordenesRemotas, trabajadoresRemotos, facturasRemotas, cierresRemotos] = await Promise.all([
+      window.storage.get('ordenes', false), window.storage.get('trabajadores', false),
+      window.storage.get('facturas', false), window.storage.get('cierres', false)
+    ]);
+    const remotoVacio = [ordenesRemotas, trabajadoresRemotos, facturasRemotas, cierresRemotos]
+      .every(resultado => JSON.parse(resultado.value).length === 0);
+    if(remotoVacio){
+      const claves = ['ordenes', 'trabajadores', 'facturas', 'cierres'];
+      for(const clave of claves){
+        const datosLocales = localStorage.getItem(PREFIJO_LOCAL + clave);
+        if(datosLocales) await window.storage.set(clave, datosLocales, false);
+      }
+    }
+    localStorage.setItem('taller_migrado_a_firestore', 'si');
+  }
+
+  async function iniciarDatos(){
+    if(datosIniciados) return;
+    datosIniciados = true;
+    try{
+      await migrarDatosLocales();
+      poblarMarcas();
+      await cargarTrabajadores();
+      await cargarFacturas();
+      await cargarCierres();
+      await cargarOrdenes();
+    }catch(error){
+      console.error('No se pudieron cargar los datos de Firebase:', error);
+      datosIniciados = false;
+      mostrarErrorGuardado('los datos de Firebase. Verificá tu conexión y volvé a iniciar sesión');
+    }
+  }
+
   $('#btn-entrar').addEventListener('click', () => {
-    $('#welcome-screen').classList.add('oculto');
+    $('#btn-entrar').style.display = 'none';
+    $('#login-form').classList.add('visible');
+    $('#login-email').focus();
   });
-  $('#btn-ir-login').addEventListener('click', () => {
-    $('#welcome-screen').classList.remove('oculto');
+
+  $('#login-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const error = $('#login-error');
+    error.textContent = '';
+    try{
+      await auth.signInWithEmailAndPassword($('#login-email').value.trim(), $('#login-password').value);
+    }catch(e){
+      console.error('Error de inicio de sesión:', e);
+      error.textContent = 'No fue posible iniciar sesión. Revisá el correo y la contraseña.';
+    }
+  });
+
+  $('#btn-ir-login').addEventListener('click', async () => {
+    $('#btn-entrar').style.display = 'none';
+    $('#login-form').classList.add('visible');
+    await auth.signOut();
+  });
+
+  auth.onAuthStateChanged(async (usuario) => {
+    if(usuario){
+      $('#welcome-screen').classList.add('oculto');
+      $('#login-form').classList.remove('visible');
+      $('#login-form').reset();
+      await iniciarDatos();
+    }else{
+      datosIniciados = false;
+      $('#welcome-screen').classList.remove('oculto');
+    }
   });
 
   // ---------- reloj del encabezado: fecha y hora exacta, siempre visible ----------
@@ -2171,11 +2312,6 @@
     }
   }, 60000);
 
-  poblarMarcas();
-  cargarTrabajadores();
-  cargarFacturas();
-  cargarCierres();
-  cargarOrdenes();
   iniciarMosaicoBienvenida();
 </script>
 </body>
