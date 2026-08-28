@@ -1930,6 +1930,42 @@
     return `${d}/${m}/${y}`;
   }
 
+  // Abre WhatsApp con una factura resumida. Para números colombianos de 10 dígitos
+  // agrega automáticamente el prefijo internacional 57 requerido por wa.me.
+  function telefonoParaWhatsApp(telefono){
+    const digitos = String(telefono || '').replace(/\D/g, '');
+    if(!digitos) return '';
+    if(digitos.length === 10 && digitos.startsWith('3')) return '57' + digitos;
+    return digitos;
+  }
+
+  function enviarFacturaPorWhatsApp(orden){
+    const telefono = telefonoParaWhatsApp(orden.telefono);
+    if(!telefono){
+      mostrarModal({
+        mensaje: 'La factura se imprimió, pero no se abrió WhatsApp porque esta orden no tiene número de contacto.',
+        textoCancelar: ''
+      });
+      return;
+    }
+    const servicios = orden.items.length
+      ? orden.items.map(item => `• ${item.desc || 'Servicio'}: ${money(item.precio)}`).join('\n')
+      : '• Sin servicios registrados';
+    const mensaje = [
+      `Hola${orden.cliente ? ' ' + orden.cliente : ''}.`,
+      `Te compartimos la factura de tu vehículo${orden.placa ? ' con placa ' + orden.placa : ''}.`,
+      '',
+      'Servicios:',
+      servicios,
+      '',
+      `Total: ${money(totalOrden(orden))}`,
+      `Estado de pago: ${orden.pagado ? 'Pago realizado' : 'Pago pendiente'}`,
+      '',
+      `Gracias por confiar en ${TALLER_NOMBRE}.`
+    ].join('\n');
+    window.open(`https://wa.me/${telefono}?text=${encodeURIComponent(mensaje)}`, '_blank', 'noopener');
+  }
+
   // ---------- impresión de factura ----------
   const TALLER_NOMBRE = 'Taller Automotriz y Mecánica General';
   const TALLER_NIT = '1096951022-2';
@@ -2039,6 +2075,7 @@
       </div>
     `;
 
+    enviarFacturaPorWhatsApp(orden);
     window.print();
     orden.cerrada = true;
     guardarEnStorage().then(render);
