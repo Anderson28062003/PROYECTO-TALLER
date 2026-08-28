@@ -865,10 +865,15 @@
   .estado-finalizado{ color:var(--green); }
 
   .ticket-footer{
-    display:flex; justify-content:space-between; align-items:center;
-    margin-top:16px; gap:8px; flex-wrap:wrap;
+    margin-top:16px;
   }
-  .footer-actions{ display:flex; gap:6px; }
+  .footer-actions{
+    display:grid;
+    grid-template-columns:repeat(auto-fit, minmax(128px, 1fr));
+    gap:7px;
+    width:100%;
+  }
+  .footer-actions .btn-mec{ justify-content:center; white-space:nowrap; }
 
   .empty-state{
     max-width:1180px; margin:60px auto; text-align:center;
@@ -882,6 +887,7 @@
   @media (max-width:520px){
     .form-grid{ grid-template-columns:1fr; }
     .item-row{ grid-template-columns:1fr 90px 34px; }
+    .footer-actions{ grid-template-columns:repeat(2, minmax(0, 1fr)); }
   }
 
   /* ---------- factura imprimible ---------- */
@@ -1280,6 +1286,14 @@
     return `${y}-${m}-${dia}`;
   }
 
+  function configurarLimitesFechas(orden = null){
+    const hoy = fechaHoyLocal();
+    // Una orden histórica puede conservar su fecha de ingreso al editarse.
+    const minimoIngreso = orden && orden.fecha && orden.fecha < hoy ? orden.fecha : hoy;
+    $('#f-fecha').min = minimoIngreso;
+    $('#f-fecha-salida').min = $('#f-fecha').value || hoy;
+  }
+
   // ---------- guardado robusto: reintenta solo y avisa en pantalla si falla ----------
   function mostrarErrorGuardado(etiqueta){
     const banner = $('#error-banner');
@@ -1620,6 +1634,14 @@
 
   $('#btn-add-item').addEventListener('click', () => nuevaFilaItem());
 
+  $('#f-fecha').addEventListener('change', () => {
+    const fechaIngreso = $('#f-fecha').value || fechaHoyLocal();
+    $('#f-fecha-salida').min = fechaIngreso;
+    if($('#f-fecha-salida').value && $('#f-fecha-salida').value < fechaIngreso){
+      $('#f-fecha-salida').value = '';
+    }
+  });
+
   function abrirFormulario(orden = null){
     editandoId = orden ? orden.id : null;
     $('#form-title').textContent = orden ? `Editar orden — ${orden.placa}` : 'Nueva orden';
@@ -1628,6 +1650,7 @@
     $('#f-cliente').value = orden ? orden.cliente : '';
     $('#f-fecha').value = orden ? orden.fecha : fechaHoyLocal();
     $('#f-fecha-salida').value = orden ? (orden.fechaSalida || '') : '';
+    configurarLimitesFechas(orden);
     $('#f-telefono').value = orden ? (orden.telefono || '') : '';
     $('#f-combustible').value = orden ? orden.combustible : 'diesel';
     $('#f-anio').value = orden ? (orden.anio || '') : '';
@@ -1684,6 +1707,14 @@
     const cliente = $('#f-cliente').value.trim();
     const fecha = $('#f-fecha').value || fechaHoyLocal();
     const fechaSalida = $('#f-fecha-salida').value || '';
+    if(!editandoId && fecha < fechaHoyLocal()){
+      alert('La fecha de ingreso no puede ser anterior a hoy.');
+      return;
+    }
+    if(fechaSalida && fechaSalida < fecha){
+      alert('La fecha de salida no puede ser anterior a la fecha de ingreso.');
+      return;
+    }
     const telefono = $('#f-telefono').value.trim();
     const combustible = $('#f-combustible').value;
     const marca = $('#f-marca').value === 'Otra'
@@ -1753,7 +1784,7 @@
     $('#resumen').textContent = `${activas} orden${activas === 1 ? '' : 'es'} activa${activas === 1 ? '' : 's'} · ${ordenes.length} en total`;
 
     visibles.forEach(orden => {
-      const estadoInfo = ESTADOS[orden.estado] || ESTADOS.proceso;
+      const estadoInfo = orden.cerrada ? ESTADOS.finalizado : ESTADOS.proceso;
       const card = document.createElement('div');
       card.className = `ticket ticket-${orden.combustible}`;
       card.innerHTML = `
@@ -1817,13 +1848,9 @@
           ${orden.cerrada ? '<span class="cerrada-badge">🔒 Venta cerrada</span>' : ''}
         </div>
         <div class="ticket-footer">
-          <select class="btn-mec btn-mec--sm btn-mec--steel estado-select" data-id="${orden.id}">
-            ${Object.entries(ESTADOS).map(([key,val]) =>
-              `<option value="${key}" ${key===orden.estado?'selected':''}>${val.label}</option>`
-            ).join('')}
-          </select>
           <div class="footer-actions">
-            <button class="btn-mec btn-mec--sm btn-mec--cyan" data-action="imprimir" data-id="${orden.id}">🖨 Factura</button>
+            ${orden.cerrada ? '' : `<button class="btn-mec btn-mec--sm btn-mec--green" data-action="finalizar-factura" data-id="${orden.id}">✅ Finalizar factura</button>`}
+            <button class="btn-mec btn-mec--sm btn-mec--cyan" data-action="imprimir" data-id="${orden.id}">🖨 Imprimir factura</button>
             <button class="btn-mec btn-mec--sm btn-mec--steel" data-action="editar" data-id="${orden.id}">Editar</button>
             <button class="btn-mec btn-mec--sm btn-mec--red" data-action="borrar" data-id="${orden.id}">Eliminar</button>
           </div>
@@ -1837,6 +1864,35 @@
         const id = Number(e.target.dataset.id);
         const orden = ordenes.find(o => o.id === id);
         if(orden) imprimirFactura(orden);
+      });
+    });
+
+    grid.querySelectorAll('[data-action="finalizar-factura"]').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const id = Number(e.target.dataset.id);
+        const orden = ordenes.find(o => o.id === id);
+        if(!orden || orden.cerrada) return;
+        if(!orden.metodoPago){
+          await mostrarModal({
+            mensaje: 'Antes de finalizar la factura, seleccioná un método de pago.',
+            textoCancelar: ''
+          });
+          const selectorPago = grid.querySelector(`.metodo-pago-select[data-id="${id}"]`);
+          if(selectorPago) selectorPago.focus();
+          return;
+        }
+        const confirmar = await mostrarModal({
+          mensaje: '¿Confirmás que querés finalizar esta factura? Se registrará la venta y la fecha de salida quedará con la fecha de hoy.',
+          textoConfirmar: 'Finalizar factura'
+        });
+        if(confirmar === null) return;
+        orden.cerrada = true;
+        orden.estado = 'finalizado';
+        orden.fechaSalida = fechaHoyLocal();
+        await guardarEnStorage();
+        await registrarFactura(orden);
+        render();
+        await mostrarModal({ mensaje: '✅ Factura finalizada y venta registrada.', textoCancelar: '' });
       });
     });
 
@@ -1877,18 +1933,6 @@
         }
         await guardarEnStorage();
         render();
-      });
-    });
-
-    grid.querySelectorAll('.estado-select').forEach(sel => {
-      sel.addEventListener('change', async (e) => {
-        const id = Number(e.target.dataset.id);
-        const orden = ordenes.find(o => o.id === id);
-        if(orden){
-          orden.estado = e.target.value;
-          await guardarEnStorage();
-          render();
-        }
       });
     });
 
@@ -2077,9 +2121,6 @@
 
     enviarFacturaPorWhatsApp(orden);
     window.print();
-    orden.cerrada = true;
-    guardarEnStorage().then(render);
-    registrarFactura(orden);
   }
 
   $('#buscar').addEventListener('input', render);
