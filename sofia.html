@@ -356,6 +356,20 @@
     display:none;
   }
   #ventas-panel.open{ display:block; }
+
+  /* Panel de gestión de trabajadores (estilos similares a ventas-panel) */
+  #trabajadores-panel{
+    max-width:1180px;
+    margin:0 auto 30px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:16px 18px;
+    display:none;
+  }
+  #trabajadores-panel.open{ display:block; }
+  #trabajadores-lista{ list-style:none; padding:0; margin:0; }
+  #trabajadores-lista li{ display:flex; align-items:center; justify-content:space-between; padding:10px 0; border-bottom:1px solid var(--line); }
   .ventas-head{
     display:flex; align-items:center; justify-content:space-between;
     flex-wrap:wrap; gap:10px; margin-bottom:14px;
@@ -1015,6 +1029,7 @@
   <div class="spacer"></div>
   <button class="btn-mec btn-mec--cyan" id="btn-ventas">📊 Ventas por día</button>
   <button class="btn-mec btn-mec--yellow" id="btn-cierre">🔒 Cerrar el día</button>
+  <button class="btn-mec btn-mec--steel" id="btn-trabajadores">👷 Trabajadores</button>
   <button class="btn-mec btn-mec--orange btn-mec--principal" id="btn-nueva">+ Nueva orden</button>
 </div>
 
@@ -1052,6 +1067,18 @@
 </div>
 
 
+<div id="trabajadores-panel">
+  <p class="form-section-title" style="margin:0 0 14px;">Trabajadores</p>
+  <div style="margin-bottom:10px;">
+    <button class="btn-mec btn-mec--steel" id="btn-agregar-trabajador" type="button">+ Agregar trabajador</button>
+  </div>
+  <ul id="trabajadores-lista" class="ventas-lista"></ul>
+  <div class="form-actions">
+    <button class="btn-mec btn-mec--steel" id="btn-trabajadores-cerrar" type="button">Cerrar panel</button>
+  </div>
+</div>
+
+
 <div id="form-panel">
   <p class="form-title" id="form-title">Nueva orden</p>
   <div class="form-section">
@@ -1077,6 +1104,7 @@
       </div>
       <div class="field">
         <label for="f-marca">Marca del carro</label>
+        <input type="text" id="f-marca-buscar" placeholder="Buscar marca..." style="margin-bottom:6px; padding:8px;">
         <select id="f-marca"></select>
       </div>
       <div class="field" id="f-marca-otro-wrap" style="display:none;">
@@ -1150,7 +1178,7 @@
   <div id="modal-box">
     <p id="modal-mensaje"></p>
     <div id="modal-input-wrap">
-      <input type="password" id="modal-input" placeholder="Contraseña" autocomplete="off">
+    <input type="password" id="modal-input" placeholder="" autocomplete="off">
     </div>
     <div class="form-actions">
       <button id="modal-cancelar" class="btn-mec btn-mec--steel" type="button">Cancelar</button>
@@ -1333,10 +1361,20 @@
     'Volkswagen','Volvo','Otra'
   ];
 
-  function poblarMarcas(){
+  function filtrarMarcas(query){
     const sel = $('#f-marca');
-    sel.innerHTML = MARCAS.map(m => `<option value="${m}">${m}</option>`).join('');
+    const q = String(query || '').trim().toLowerCase();
+    let matches = q ? MARCAS.filter(m => m.toLowerCase().includes(q)) : MARCAS.slice();
+    // ensure 'Otra' is present and last
+    matches = matches.filter(m => m !== 'Otra');
+    if(!matches.includes('Otra')) matches.push('Otra');
+    sel.innerHTML = matches.map(m => `<option value="${m}">${m}</option>`).join('');
   }
+
+  function poblarMarcas(){ filtrarMarcas(''); }
+
+  const marcaBuscarEl = $('#f-marca-buscar');
+  if(marcaBuscarEl) marcaBuscarEl.addEventListener('input', (e) => filtrarMarcas(e.target.value));
 
   $('#f-marca').addEventListener('change', (e) => {
     $('#f-marca-otro-wrap').style.display = e.target.value === 'Otra' ? 'block' : 'none';
@@ -1368,7 +1406,11 @@
 
   $('#f-trabajador').addEventListener('change', async (e) => {
     if(e.target.value === '__nuevo__'){
-      const nombre = prompt('Nombre del nuevo trabajador:');
+      const nombre = await mostrarModal({ mensaje: 'Nombre del nuevo trabajador:', pedirClave: 'text', textoConfirmar: 'Agregar', textoCancelar: 'Cancelar', placeholder: 'Nombre del trabajador' });
+      if(nombre === null){
+        poblarTrabajadores(trabajadores[0] || '');
+        return;
+      }
       if(nombre && nombre.trim()){
         trabajadores.push(nombre.trim());
         await intentarGuardar(
@@ -1385,10 +1427,29 @@
   $('#btn-borrar-trabajador').addEventListener('click', async () => {
     const actual = $('#f-trabajador').value;
     if(!actual || actual === '__nuevo__'){
-      alert('Elegí un trabajador de la lista para eliminarlo.');
+      await mostrarModal({ mensaje: 'Elegí un trabajador de la lista para eliminarlo.', textoCancelar: '' });
       return;
     }
-    if(!confirm(`¿Eliminar a "${actual}" de la lista de trabajadores?`)) return;
+    // comprobar asociaciones con órdenes/facturas
+    const ordenesAsoc = (ordenes || []).filter(o => o.trabajador === actual);
+    const facturasAsoc = (facturas || []).filter(f => f.trabajador === actual);
+    const tieneAsociaciones = ordenesAsoc.length > 0 || facturasAsoc.length > 0;
+    if(tieneAsociaciones){
+      let msg = `No se puede eliminar "${actual}" porque tiene ${ordenesAsoc.length} orden(es) y ${facturasAsoc.length} factura(s) asociadas.`;
+      const maxList = 6;
+      if(ordenesAsoc.length){
+        msg += '\n\nÓrdenes:' + ordenesAsoc.slice(0, maxList).map(o => `\n- #${o.id}${o.placa ? ' · ' + o.placa : ''}${o.cliente ? ' · ' + o.cliente : ''}`).join('');
+        if(ordenesAsoc.length > maxList) msg += `\n- ... y ${ordenesAsoc.length - maxList} más`;
+      }
+      if(facturasAsoc.length){
+        msg += '\n\nFacturas:' + facturasAsoc.slice(0, maxList).map(f => `\n- ${f.fecha}${f.placa ? ' · ' + f.placa : ''}${f.cliente ? ' · ' + f.cliente : ''}`).join('');
+        if(facturasAsoc.length > maxList) msg += `\n- ... y ${facturasAsoc.length - maxList} más`;
+      }
+      await mostrarModal({ mensaje: msg, textoConfirmar: 'Entendido', textoCancelar: '' });
+      return;
+    }
+    const confirmar = await mostrarModal({ mensaje: `¿Eliminar a "${actual}" de la lista de trabajadores?`, textoConfirmar: 'Eliminar', textoCancelar: 'Cancelar' });
+    if(confirmar === null) return;
     trabajadores = trabajadores.filter(t => t !== actual);
     await intentarGuardar(
       () => window.storage.set(TRABAJADORES_KEY, JSON.stringify(trabajadores), false),
@@ -1601,6 +1662,94 @@
   $('#btn-cierre-imprimir').addEventListener('click', imprimirCierre);
   $('#btn-cierre-confirmar').addEventListener('click', confirmarCierre);
 
+  // --------- panel CRUD de trabajadores ---------
+  const trabajadoresPanelEl = $('#trabajadores-panel');
+  function renderTrabajadoresPanel(){
+    const lista = $('#trabajadores-lista');
+    if(!trabajadores || !trabajadores.length){
+      lista.innerHTML = '<li class="ventas-vacio">No hay trabajadores registrados.</li>';
+      return;
+    }
+    lista.innerHTML = trabajadores.map((t,i) => `
+      <li>
+        <span class="v-trabajador">${escapeHtml(t)}</span>
+        <div style="display:flex;gap:8px;">
+          <button class="btn-mec btn-mec--sm btn-edit" data-i="${i}">Editar</button>
+          <button class="btn-mec btn-mec--sm btn-mec--red btn-delete" data-i="${i}">Eliminar</button>
+        </div>
+      </li>
+    `).join('');
+
+    lista.querySelectorAll('.btn-edit').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const idx = Number(e.currentTarget.dataset.i);
+        const actual = trabajadores[idx] || '';
+        const nuevo = await mostrarModal({ mensaje: `Editar trabajador (actual: ${actual})`, pedirClave: 'text', textoConfirmar: 'Guardar', textoCancelar: 'Cancelar', placeholder: 'Nombre del trabajador' });
+        if(nuevo === null) return;
+        const nombreLimpio = String(nuevo || '').trim();
+        if(!nombreLimpio){ await mostrarModal({ mensaje: 'El nombre no puede quedar vacío.', textoCancelar: '' }); return; }
+        trabajadores[idx] = nombreLimpio;
+        await intentarGuardar(() => window.storage.set(TRABAJADORES_KEY, JSON.stringify(trabajadores), false), 'la lista de trabajadores');
+        renderTrabajadoresPanel();
+        poblarTrabajadores(trabajadores[0] || '');
+      });
+    });
+
+    lista.querySelectorAll('.btn-delete').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const idx = Number(e.currentTarget.dataset.i);
+        const actual = trabajadores[idx];
+        // verificar asociaciones con órdenes o facturas
+        const ordenesAsoc = (ordenes || []).filter(o => o.trabajador === actual);
+        const facturasAsoc = (facturas || []).filter(f => f.trabajador === actual);
+        const tieneAsociaciones = ordenesAsoc.length > 0 || facturasAsoc.length > 0;
+        if(tieneAsociaciones){
+          let msg = `No se puede eliminar "${actual}" porque tiene ${ordenesAsoc.length} orden(es) y ${facturasAsoc.length} factura(s) asociadas.`;
+          const maxList = 6;
+          if(ordenesAsoc.length){
+            msg += '\n\nÓrdenes:' + ordenesAsoc.slice(0, maxList).map(o => `\n- #${o.id}${o.placa ? ' · ' + o.placa : ''}${o.cliente ? ' · ' + o.cliente : ''}`).join('');
+            if(ordenesAsoc.length > maxList) msg += `\n- ... y ${ordenesAsoc.length - maxList} más`;
+          }
+          if(facturasAsoc.length){
+            msg += '\n\nFacturas:' + facturasAsoc.slice(0, maxList).map(f => `\n- ${f.fecha}${f.placa ? ' · ' + f.placa : ''}${f.cliente ? ' · ' + f.cliente : ''}`).join('');
+            if(facturasAsoc.length > maxList) msg += `\n- ... y ${facturasAsoc.length - maxList} más`;
+          }
+          await mostrarModal({ mensaje: msg, textoConfirmar: 'Entendido', textoCancelar: '' });
+          return;
+        }
+        const confirmar = await mostrarModal({ mensaje: `¿Eliminar a "${actual}" de la lista de trabajadores?`, textoConfirmar: 'Eliminar', textoCancelar: 'Cancelar' });
+        if(confirmar === null) return;
+        trabajadores.splice(idx, 1);
+        await intentarGuardar(() => window.storage.set(TRABAJADORES_KEY, JSON.stringify(trabajadores), false), 'la lista de trabajadores');
+        renderTrabajadoresPanel();
+        poblarTrabajadores(trabajadores[0] || '');
+      });
+    });
+  }
+
+  $('#btn-trabajadores').addEventListener('click', async () => {
+    trabajadoresPanelEl.classList.toggle('open');
+    if(trabajadoresPanelEl.classList.contains('open')){
+      // asegurar que la lista esté cargada
+      try{ await cargarTrabajadores(); }catch(e){}
+      renderTrabajadoresPanel();
+      trabajadoresPanelEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+  $('#btn-trabajadores-cerrar').addEventListener('click', () => trabajadoresPanelEl.classList.remove('open'));
+  $('#btn-agregar-trabajador').addEventListener('click', async () => {
+    const nombre = await mostrarModal({ mensaje: 'Nombre del nuevo trabajador:', pedirClave: 'text', textoConfirmar: 'Agregar', textoCancelar: 'Cancelar', placeholder: 'Nombre del trabajador' });
+    if(nombre === null) return;
+    const limpio = String(nombre || '').trim();
+    if(!limpio){ await mostrarModal({ mensaje: 'El nombre no puede quedar vacío.', textoCancelar: '' }); return; }
+    trabajadores.push(limpio);
+    await intentarGuardar(() => window.storage.set(TRABAJADORES_KEY, JSON.stringify(trabajadores), false), 'el nuevo trabajador');
+    renderTrabajadoresPanel();
+    poblarTrabajadores(limpio);
+  });
+
+
+
   async function guardarEnStorage(){
     return intentarGuardar(
       () => window.storage.set(STORAGE_KEY, JSON.stringify(ordenes), false),
@@ -1669,6 +1818,15 @@
       $('#f-marca-otro').value = '';
     }
 
+    // reset brand search field and ensure select is populated with current filter
+    const marcaBuscar = $('#f-marca-buscar');
+    if(marcaBuscar){
+      marcaBuscar.value = '';
+      filtrarMarcas('');
+      // try to preserve selection
+      try{ $('#f-marca').value = orden ? (marcaConocida ? orden.marca : 'Otra') : 'Chevrolet'; }catch(e){}
+    }
+
     poblarTrabajadores(orden ? orden.trabajador : (trabajadores[0] || ''));
 
     itemsContainer.innerHTML = '';
@@ -1725,10 +1883,17 @@
     const trabajadorSel = $('#f-trabajador').value;
     const trabajador = trabajadorSel === '__nuevo__' ? '' : trabajadorSel;
 
-    const items = [...itemsContainer.querySelectorAll('.item-row')].map(row => ({
+    const rows = [...itemsContainer.querySelectorAll('.item-row')].map(row => ({
       desc: row.querySelector('.item-desc').value.trim(),
       precio: Number(row.querySelector('.item-precio').value) || 0
-    })).filter(it => it.desc || it.precio);
+    }));
+
+    if(!rows.some(it => it.desc && it.desc.length)){
+      await mostrarModal({ mensaje: 'Debés agregar al menos un servicio con descripción antes de guardar la orden.', textoCancelar: '' });
+      return;
+    }
+
+    const items = rows.filter(it => it.desc || it.precio);
 
     const datosOrden = {
       placa, cliente, fecha, fechaSalida, telefono, combustible, inventario,
@@ -1739,6 +1904,16 @@
       const idx = ordenes.findIndex(o => o.id === editandoId);
       if(idx > -1){
         ordenes[idx] = { ...ordenes[idx], ...datosOrden };
+        // actualizar facturas relacionadas si existen
+        const facturaIdx = facturas.findIndex(f => f.ordenId === editandoId);
+        if(facturaIdx > -1){
+          facturas[facturaIdx].trabajador = trabajador;
+          facturas[facturaIdx].placa = placa;
+          facturas[facturaIdx].cliente = cliente;
+          facturas[facturaIdx].total = items.reduce((s,it) => s + (Number(it.precio) || 0), 0);
+          await guardarFacturas();
+          actualizarBadgeHoy();
+        }
       }
     } else {
       ordenes.unshift({
@@ -1781,7 +1956,7 @@
     emptyState.style.display = ordenes.length ? 'none' : 'block';
 
     const activas = ordenes.filter(o => o.estado !== 'finalizado').length;
-    $('#resumen').textContent = `${activas} orden${activas === 1 ? '' : 'es'} activa${activas === 1 ? '' : 's'} · ${ordenes.length} en total`;
+    $('#resumen').textContent = `${activas} orden${activas === 1 ? '' : 'es'} activa${activas === 1 ? '' : 's'}`;
 
     visibles.forEach(orden => {
       const estadoInfo = orden.cerrada ? ESTADOS.finalizado : ESTADOS.proceso;
@@ -2018,7 +2193,7 @@
   const TALLER_DIR = 'Carrera 11 # 14-55, Barrio Gaitán';
 
   // ---------- modal propio: reemplaza prompt()/alert() del navegador por mensajes claros de la app ----------
-  function mostrarModal({ mensaje, pedirClave = false, textoConfirmar = 'Confirmar', textoCancelar = 'Cancelar' }){
+  function mostrarModal({ mensaje, pedirClave = false, textoConfirmar = 'Confirmar', textoCancelar = 'Cancelar', placeholder = '' }){
     return new Promise((resolve) => {
       const overlay = $('#modal-overlay');
       const inputWrap = $('#modal-input-wrap');
@@ -2027,13 +2202,18 @@
       const btnCancelar = $('#modal-cancelar');
 
       $('#modal-mensaje').textContent = mensaje;
-      inputWrap.style.display = pedirClave ? 'block' : 'none';
+      // pedirClave puede ser: false (sin input), true (input tipo password, compatibilidad), or 'text' (input tipo text)
+      const tipoInput = pedirClave === true ? 'password' : (pedirClave === 'text' ? 'text' : null);
+      inputWrap.style.display = tipoInput ? 'block' : 'none';
+      if(tipoInput) input.type = tipoInput;
+      // placeholder dinámico: si se pasa use, si no, usar sugerencia por tipo
+      input.placeholder = placeholder || (tipoInput === 'password' ? 'Contraseña' : (tipoInput ? 'Escribí aquí' : ''));
       input.value = '';
       btnConfirmar.textContent = textoConfirmar;
       btnCancelar.style.display = textoCancelar ? 'inline-flex' : 'none';
       btnCancelar.textContent = textoCancelar;
       overlay.classList.add('open');
-      if(pedirClave) setTimeout(() => input.focus(), 50);
+      if(tipoInput) setTimeout(() => input.focus(), 50);
 
       function limpiar(){
         overlay.classList.remove('open');
@@ -2042,7 +2222,7 @@
         input.removeEventListener('keydown', onKeydown);
       }
       function onConfirmar(){
-        const valor = pedirClave ? input.value : true;
+        const valor = tipoInput ? input.value : true;
         limpiar();
         resolve(valor);
       }
@@ -2056,7 +2236,7 @@
       }
       btnConfirmar.addEventListener('click', onConfirmar);
       btnCancelar.addEventListener('click', onCancelar);
-      if(pedirClave) input.addEventListener('keydown', onKeydown);
+      if(tipoInput) input.addEventListener('keydown', onKeydown);
     });
   }
 
